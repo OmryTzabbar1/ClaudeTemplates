@@ -1,6 +1,6 @@
 # ContextModuleDocumentation/CONTEXT_hooks.md
 
-Version: 1.8.0
+Version: 1.9.0
 
 ---
 
@@ -18,6 +18,7 @@ The `hooks` module (`hooks/`) provides enforcement scripts for git pre-commit ga
 
 ## Recent Changes
 
+- **2026-12-23:** Hook I/O fix (plan: `docs/superpowers/plans/2026-12-23-hook-stdin-io.md`). Four hooks were silent no-ops: `settings.json` passed `$FILE_PATH`, which Claude Code never sets (events arrive as JSON on stdin), exit 1 never blocks, and exit-0 stdout/stderr never reach the model. Added `hook_io.py` (123 lines); rewrote I/O in `claude_read_gate.py` (126, now session-keyed and project-relative), `claude_advisory_scan.py` (136), `claude_token_monitor.py` (112), `claude_subagent_gate.py` (132, now injects via `updatedInput`). Added `tests/conftest.py` + 5 test files; suite 26 → 71. Advisory scan now scoped to `source_dirs` (as pre-commit is) via `hook_io.is_source_file` — it had flagged docs against the source-file line cap the moment it started working.
 - **2026-09-24:** `pre-commit` (285→287 lines) — URL and IP literal checks now
   skip `*config*.yaml` / `*config*.yml`. Found downstream: the hook blocked SEC
   endpoints in a project's `config.yaml`, which is the one place Tier 1 rule 3
@@ -46,28 +47,36 @@ The `hooks` module (`hooks/`) provides enforcement scripts for git pre-commit ga
 
 ```
 hooks/
-├── pre-commit               (287 lines)  — git pre-commit hard gate; enforces headers, line limit, no hardcoded values, TDD, Color check
-├── parse_config.py           (72 lines)  — YAML dotted-key resolver; outputs shell-friendly values
-├── claude_read_gate.py      (143 lines)  — PreToolUse hook; blocks Edit/Write until CONTEXT file read
-├── claude_advisory_scan.py  (148 lines)  — PostToolUse hook; advisory hardcoded pattern scanner
-├── claude_subagent_gate.py  (121 lines)  — PreToolUse hook; injects CLAUDE.md compliance into Agent dispatches
-├── claude_token_monitor.py  (114 lines)  — PostToolUse hook; warns when critical .md files approach the subagent read ceiling
-├── claude_commit_gate.py    (112 lines)  — PreToolUse Bash hook; returns an "ask" decision for git commit/push
-└── tdd_reminder.txt          (74 lines)  — TDD discipline text injected into subagent prompts
+├── pre-commit                ( 287 lines)  — git pre-commit hard gate; enforces headers, line limit, no hardcoded values, TDD, Color check
+├── hook_io.py                ( 123 lines)  — shared Claude Code hook I/O: stdin event, project root, deny/additionalContext/updatedInput JSON
+├── parse_config.py           (  72 lines)  — YAML dotted-key resolver; outputs shell-friendly values
+├── claude_read_gate.py       ( 126 lines)  — PreToolUse Edit|Write deny until module CONTEXT read this session; PostToolUse Read records
+├── claude_advisory_scan.py   ( 136 lines)  — PostToolUse advisory hardcoded-pattern + line-count scan → additionalContext
+├── claude_subagent_gate.py   ( 132 lines)  — PreToolUse Agent; appends compliance + TDD reminder to subagent prompt via updatedInput
+├── claude_token_monitor.py   ( 112 lines)  — PostToolUse; warns when critical .md files approach the subagent read ceiling
+├── claude_commit_gate.py     ( 112 lines)  — PreToolUse Bash; returns an "ask" decision for git commit/push
+└── tdd_reminder.txt          (  74 lines)  — TDD discipline text injected into subagent prompts
 
 tests/
-├── test_parse_config.py      (88 lines)  — 10 tests for parse_config.py
-└── test_claude_commit_gate.py (86 lines) — 16 tests for claude_commit_gate.py
+├── conftest.py                   (  77 lines)  — fixtures: run a hook with stdin JSON + CLAUDE_PROJECT_DIR from a foreign cwd
+├── test_parse_config.py          (  88 lines)  — tests for parse_config.py
+├── test_claude_commit_gate.py    (  86 lines)  — tests for claude_commit_gate.py
+├── test_hook_io.py               (  81 lines)  — tests for hook_io.py
+├── test_claude_read_gate.py      (  56 lines)  — tests for claude_read_gate.py
+├── test_claude_advisory_scan.py  (  70 lines)  — tests for claude_advisory_scan.py
+├── test_claude_token_monitor.py  (  42 lines)  — tests for claude_token_monitor.py
+└── test_claude_subagent_gate.py  (  52 lines)  — tests for claude_subagent_gate.py
 ```
 
-Total: 1,245 lines across 10 files.
+Total: 1,682 lines across 17 files. Suite: 71 tests.
 
 ---
 
 ## Key Decisions & Notes
 
 - **Python fallback** — `parse_config.py` exists as a fallback for when `yq` is unavailable in the shell hook environment. Shell hook tries `yq` first, falls back to this script.
-- **CWD dependency** — Script opens `compliance_config.yaml` relative to CWD. Must be invoked from project root (which git hooks always do).
+- **CWD dependency** — `parse_config.py` and `pre-commit` open `compliance_config.yaml` relative to CWD; git hooks always run from the repo root. The Claude Code hooks do NOT rely on cwd: they `chdir` to `$CLAUDE_PROJECT_DIR` via `hook_io.enter_project_root`.
+- **Hook I/O contract** — Claude Code passes events as JSON on stdin (no `$FILE_PATH`); exit 1 never blocks; exit-0 stderr and Pre/PostToolUse plain stdout never reach the model. Every Claude Code hook speaks JSON on stdout through `hook_io.py`. Tests drive hooks as subprocesses from a foreign cwd so a regression to the old contract fails loudly.
 - **List-of-dicts format** — When a YAML list contains dicts, outputs `key=value` pairs separated by `---` sentinel lines. Shell consumers must handle this format.
 - **Exit code contract** — Exits 1 on missing key or usage error; exits 0 on success. Shell hooks rely on this to detect missing config keys.
 

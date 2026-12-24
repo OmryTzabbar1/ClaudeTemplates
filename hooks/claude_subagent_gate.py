@@ -1,22 +1,36 @@
+#!/usr/bin/env python3
 # Area: Hooks
-# PRD: docs/superpowers/specs/2026-04-10-total-damage-counter-design.md
+# PRD: docs/superpowers/plans/2026-12-23-hook-stdin-io.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """
-Claude Code PreToolUse advisory hook for Agent tool.
-Injects CLAUDE.md compliance + TDD discipline reminders into every
-subagent dispatch via stderr. Advisory only — always exits 0 (allow).
-Does NOT block dispatches. The name "gate" is historical; this is
-a reminder injector, not a blocker.
+Claude Code PreToolUse hook for the Agent tool: compliance injector.
 
-Input: reads hook event JSON from stdin (Claude Code standard).
-Output: prints reminder to stderr if prompt lacks compliance markers.
+Appends the CLAUDE.md compliance block + hooks/tdd_reminder.txt to the
+subagent's own prompt (via updatedInput), unless the prompt already carries
+a compliance marker or the subagent type is read-only. Never blocks.
+
+Why updatedInput: Claude Code never shows stderr from an exit-0 hook to
+anyone, so the previous stderr reminder was silently dropped. updatedInput
+only applies with permissionDecision "allow"; Agent calls need no permission
+prompt, and deny/ask rules are still evaluated (code.claude.com/docs/en/hooks).
 
 Usage (in .claude/settings.json):
-  PreToolUse Agent: python3 hooks/claude_subagent_gate.py
+  PreToolUse Agent: python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_subagent_gate.py
 """
-import json
 import os
 import sys
+
+from hook_io import emit_updated_input, enter_project_root, read_event
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    yaml = None
+
+CONFIG_PATH = "compliance_config.yaml"
+# Subagents that cannot edit files gain nothing from TDD instructions.
+DEFAULT_SKIP_TYPES = ["Explore", "Plan", "claude-code-guide", "web-fetch",
+                      "statusline-setup"]
 
 
 def load_tdd_reminder():
@@ -25,14 +39,23 @@ def load_tdd_reminder():
     Returns the text content, or an empty string with a warning
     printed to stderr if the file is missing.
     """
-    # Claude Code hooks run from project root (cwd)
-    path = os.path.join(os.getcwd(), "hooks", "tdd_reminder.txt")
+    path = os.path.join("hooks", "tdd_reminder.txt")  # cwd is project root
     if os.path.exists(path):
         with open(path, "r") as f:
             return f.read()
-    print("WARNING: hooks/tdd_reminder.txt not found — "
-          "TDD reminder will not be injected", file=sys.stderr)
     return ""
+
+
+def load_skip_types():
+    """subagent_gate.skip_subagent_types from config, else the defaults."""
+    if yaml is None or not os.path.exists(CONFIG_PATH):
+        return DEFAULT_SKIP_TYPES
+    try:
+        with open(CONFIG_PATH, "r") as f:
+            gate = (yaml.safe_load(f) or {}).get("subagent_gate") or {}
+    except (OSError, yaml.YAMLError):
+        return DEFAULT_SKIP_TYPES
+    return gate.get("skip_subagent_types", DEFAULT_SKIP_TYPES)
 
 
 COMPLIANCE_BLOCK = """
@@ -80,23 +103,6 @@ def build_reminder():
     return COMPLIANCE_BLOCK
 
 
-def read_prompt_from_stdin():
-    """Read the Agent prompt from Claude Code hook stdin JSON.
-
-    Claude Code passes PreToolUse hook data as JSON on stdin:
-    {"tool_name": "Agent", "tool_input": {"prompt": "..."}, ...}
-    """
-    try:
-        raw = sys.stdin.read()
-        if not raw:
-            return ""
-        hook_data = json.loads(raw)
-        tool_input = hook_data.get("tool_input", {})
-        return tool_input.get("prompt", "")
-    except (json.JSONDecodeError, ValueError, EOFError, IOError):
-        return ""
-
-
 COMPLIANCE_MARKERS = [
     "CLAUDE.md",
     "CONTEXT READ:",
@@ -106,16 +112,21 @@ COMPLIANCE_MARKERS = [
 
 
 def main():
-    """Emit advisory reminder for Agent tool calls. Always exits 0."""
-    prompt = read_prompt_from_stdin()
-
+    """Append the reminder to the subagent prompt when needed. Always exits 0."""
+    event = read_event()
+    tool_input = event.get("tool_input")
+    if not isinstance(tool_input, dict) or not tool_input.get("prompt"):
+        return 0
+    enter_project_root(event)
+    prompt = tool_input["prompt"]
     if any(marker in prompt for marker in COMPLIANCE_MARKERS):
-        sys.exit(0)
-
-    reminder = build_reminder()
-    print(reminder, file=sys.stderr)
-    sys.exit(0)
+        return 0
+    if tool_input.get("subagent_type") in load_skip_types():
+        return 0
+    updated = dict(tool_input, prompt=prompt + "\n\n" + build_reminder())
+    emit_updated_input(updated, "Project compliance + TDD reminder appended (CLAUDE.md).")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

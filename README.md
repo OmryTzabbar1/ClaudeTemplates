@@ -1,6 +1,6 @@
 # ClaudeTemplates
 
-Version: 3.2.0
+Version: 3.3.0
 
 A **meta-template** for structuring software projects so that [Claude Code](https://docs.claude.com/en/docs/claude-code) (and its subagents) can work effectively across multiple sessions. It is not a runnable application — it is a reusable scaffold of project rules, documentation conventions, a machine-readable policy file, and three layers of automated enforcement (git pre-commit, Claude Code hooks, and a session-end compliance auditor agent).
 
@@ -77,6 +77,7 @@ ClaudeTemplates/
 │
 ├── hooks/
 │   ├── pre-commit                     git pre-commit hard gate (bash)
+│   ├── hook_io.py                     shared stdin/JSON I/O for every Claude Code hook
 │   ├── parse_config.py                YAML dotted-key resolver — fallback when yq is not installed
 │   ├── claude_read_gate.py            PreToolUse: block Edit/Write until module CONTEXT is read
 │   ├── claude_subagent_gate.py        PreToolUse Agent: inject compliance + TDD reminder
@@ -214,7 +215,11 @@ Empty in this meta-template — downstream projects populate them. The template 
 
 ## The hooks module in depth
 
-Every hook is invoked with the project root as its working directory. All read `compliance_config.yaml` for their thresholds and patterns — **no hook hardcodes policy**. Exit codes follow Claude Code's hook protocol: non-zero exit on a `PreToolUse` hook blocks the tool call; non-zero on `PostToolUse` surfaces an advisory.
+**The Claude Code hook contract** (code.claude.com/docs/en/hooks), which every hook follows through `hooks/hook_io.py`: the event arrives as **JSON on stdin** — there is no `$FILE_PATH` variable, the path is `tool_input.file_path`. `$CLAUDE_PROJECT_DIR` names the project root; the process cwd is the agent's and can drift, so hooks `chdir` to the root before reading `compliance_config.yaml`. Claude never sees stderr from an exit-0 hook, nor plain stdout from Pre/PostToolUse, and **exit 1 does not block**. So: blocks are `permissionDecision: "deny"` JSON, advisories are PostToolUse `additionalContext` JSON, and the subagent reminder is an `updatedInput` rewrite of the subagent prompt. All hooks read `compliance_config.yaml` for their thresholds and patterns — **no hook hardcodes policy**. (Before v3.3.0 four hooks were silent no-ops because of `$FILE_PATH`; see `docs/superpowers/plans/2026-12-23-hook-stdin-io.md`.)
+
+### `hooks/hook_io.py` (109 lines)
+
+Shared I/O for the Claude Code hooks: `read_event`, `tool_file_path`, `project_root`, `enter_project_root`, `relative_to_root`, `path_from`, `load_config`, `emit_context`, `emit_deny`, `emit_updated_input`. Tested by `tests/test_hook_io.py`.
 
 ### `hooks/pre-commit` (285 lines, bash)
 
@@ -231,29 +236,29 @@ The git pre-commit hard gate. Flow:
 
 A minimal YAML resolver used when `yq` is absent. Takes a dotted key path (`pre_commit.max_file_lines`) and prints the resolved value. Lists print one item per line; lists of dicts print `key=value` pairs separated by a `---` sentinel; dicts print `key=value` pairs; missing keys exit 1. Tested by `tests/test_parse_config.py` (10 tests).
 
-### `hooks/claude_read_gate.py` (143 lines)
+### `hooks/claude_read_gate.py` (126 lines)
 
 The **read gate** — a Claude Code `PreToolUse` hook bound to `Edit|Write`. Two sub-commands:
 
-- `record <file_path>` — bound to `PostToolUse Read`; stamps `.claude/session_reads.json` under an `fcntl` exclusive lock so concurrent hook invocations don't corrupt the file.
-- `check <file_path>` — bound to `PreToolUse Edit|Write`; looks up the file's module via `read_gate.module_map`, and if the module's `context_file` has not been recorded as read in this session, prints a `⛔ READ GATE:` error and exits 1, blocking the edit. Sessions older than 4 hours are considered stale and the state file is wiped.
+- `record` — bound to `PostToolUse Read`; stamps the project-relative path into `.claude/session_reads.json` under an `fcntl` exclusive lock so concurrent hook invocations don't corrupt the file.
+- `check` — bound to `PreToolUse Edit|Write|NotebookEdit`; takes the path from the stdin event, makes it project-relative, looks up its module via `read_gate.module_map`, and if the module's `context_file` has not been read **in this session** (keyed by the event's `session_id`; a 4-hour window is the fallback), returns a `deny` decision with a `⛔ READ GATE:` reason. Tested by `tests/test_claude_read_gate.py`.
 
 This is the mechanism that forces subagents to actually read a module's CONTEXT file before touching it, and to emit the `CONTEXT READ: <file> | state: … | last change: … | open tasks: N` confirmation line.
 
-### `hooks/claude_subagent_gate.py` (121 lines)
+### `hooks/claude_subagent_gate.py` (132 lines)
 
-A `PreToolUse Agent` hook. **Advisory only** — always exits 0; never blocks a dispatch. Reads the Agent tool's `tool_input.prompt` from the hook event JSON on stdin. If the prompt already contains any of `CLAUDE.md`, `CONTEXT READ:`, `Pre-Completion Compliance`, or `MANDATORY FIRST STEPS` (the compliance markers), it stays silent. Otherwise it prints a full "MANDATORY SUBAGENT COMPLIANCE" block plus the contents of `hooks/tdd_reminder.txt` to stderr, where Claude Code surfaces it to the dispatching agent. The name `gate` is historical — it injects reminders, it does not gate.
+A `PreToolUse Agent` hook that never blocks. Reads `tool_input.prompt` from the stdin event. If the prompt already contains any of `CLAUDE.md`, `CONTEXT READ:`, `Pre-Completion Compliance`, or `MANDATORY FIRST STEPS`, or the subagent type is read-only (`subagent_gate.skip_subagent_types`, default Explore/Plan/claude-code-guide/web-fetch/statusline-setup), it stays silent. Otherwise it returns `updatedInput` with the "MANDATORY SUBAGENT COMPLIANCE" block plus `hooks/tdd_reminder.txt` appended to the subagent's prompt (with `permissionDecision: "allow"`, which `updatedInput` requires; deny/ask rules still apply). Tested by `tests/test_claude_subagent_gate.py`.
 
-### `hooks/claude_advisory_scan.py` (148 lines)
+### `hooks/claude_advisory_scan.py` (135 lines)
 
 A `PostToolUse Edit|Write` hook with two sub-commands:
 
-- `scan <file_path>` — scans the file against `advisory.hardcoded_values.warn` regexes (magic-number assignments, `timeout=`, hardcoded model names, `port=`, `sleep(n)`, `max_retries=`) and prints `⚠ ADVISORY:` lines with file:line:match. Also prints `⚠ LINE COUNT:` when the file reaches 90 % of `max_file_lines`. Exits 0 — warnings, not gates.
+- `scan` — takes the path from the stdin event and scans the file against `advisory.hardcoded_values.warn` regexes (magic-number assignments, `timeout=`, hardcoded model names, `port=`, `sleep(n)`, `max_retries=`) and returns `⚠ ADVISORY:` lines with file:line:match as PostToolUse `additionalContext`, plus `⚠ LINE COUNT:` when the file reaches 90 % of `max_file_lines`. Exits 0 — warnings, not gates. Tested by `tests/test_claude_advisory_scan.py`.
 - `dismiss <file:line> <pattern> <reason>` — validates the reason length against `advisory.min_justification_length` and appends an entry to `advisory.dismissal_log` (`.claude/advisory_dismissals.json`) with an ISO-8601 timestamp. This is the formal record of "I saw the warning, here's why I'm keeping the code" — the compliance monitor later audits these dismissals for adequate justification.
 
-### `hooks/claude_token_monitor.py` (114 lines)
+### `hooks/claude_token_monitor.py` (112 lines)
 
-A `PostToolUse` hook that watches exactly four file patterns: `CLAUDE.md`, `CONTEXT.md`, `CONTEXT_FILEMAP.md`, and any `ContextModuleDocumentation/CONTEXT_*`. Estimates token count as `words × 1.5`. If the file is over 8 000 tokens it prints a `TOKEN WARNING`; over 10 000 it prints `TOKEN LIMIT` urging extraction to a sibling file (the standard escape valve is the `CONTEXT_FILEMAP.md` extraction pattern documented in `CONTEXT.md`). Thresholds come from `compliance_config.yaml → token_monitor.{hard_limit, warning_threshold, tokens_per_word}` if present, with the documented fallbacks.
+A `PostToolUse` hook that watches exactly four file patterns: `CLAUDE.md`, `CONTEXT.md`, `CONTEXT_FILEMAP.md`, and any `ContextModuleDocumentation/CONTEXT_*`. Estimates token count as `words × 1.5`. If the file is over 8 000 tokens it returns a `TOKEN WARNING` as `additionalContext`; over 10 000, `TOKEN LIMIT` urging extraction to a sibling file (the standard escape valve is the `CONTEXT_FILEMAP.md` extraction pattern documented in `CONTEXT.md`). Thresholds come from `compliance_config.yaml → token_monitor.{hard_limit, warning_threshold, tokens_per_word}` if present, with the documented fallbacks.
 
 ### `hooks/claude_commit_gate.py` (112 lines)
 
@@ -269,12 +274,12 @@ Wires each hook to its Claude Code event:
 
 | Event | Matcher | Command |
 |---|---|---|
-| `PreToolUse` | `Edit\|Write` | `python3 hooks/claude_read_gate.py check "$FILE_PATH"` |
-| `PreToolUse` | `Agent` | `python3 hooks/claude_subagent_gate.py` |
-| `PreToolUse` | `Bash` | `python3 hooks/claude_commit_gate.py` |
-| `PostToolUse` | `Read` | `python3 hooks/claude_read_gate.py record "$FILE_PATH"` |
-| `PostToolUse` | `Edit\|Write` | `python3 hooks/claude_advisory_scan.py scan "$FILE_PATH"` |
-| `PostToolUse` | `Edit\|Write` | `python3 hooks/claude_token_monitor.py "$FILE_PATH"` |
+| `PreToolUse` | `Edit\|Write\|NotebookEdit` | `python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_read_gate.py check` |
+| `PreToolUse` | `Agent` | `python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_subagent_gate.py` |
+| `PreToolUse` | `Bash` | `python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_commit_gate.py` |
+| `PostToolUse` | `Read` | `python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_read_gate.py record` |
+| `PostToolUse` | `Edit\|Write\|NotebookEdit` | `python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_advisory_scan.py scan` |
+| `PostToolUse` | `Edit\|Write\|NotebookEdit` | `python3 "$CLAUDE_PROJECT_DIR"/hooks/claude_token_monitor.py` |
 
 ---
 

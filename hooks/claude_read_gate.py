@@ -1,65 +1,57 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
+# PRD: docs/superpowers/plans/2026-12-23-hook-stdin-io.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
-"""Claude Code PreToolUse hook: read gate.
-Blocks Edit/Write on module source files until the agent has read the
-module's CONTEXT file. Reads module_map from compliance_config.yaml.
-Tracks session state in .claude/session_reads.json.
+"""Claude Code read gate.
+
+  PostToolUse Read  -> `record`: remember which files were read this session.
+  PreToolUse Edit|Write -> `check`: deny edits to a mapped module's files
+  until that module's CONTEXT file has been read in the same session.
+
+The file path comes from the hook event on stdin (tool_input.file_path); an
+explicit path argument is still accepted for manual use. Paths are stored
+project-relative so absolute tool paths match module_map's relative dirs.
+Reads are keyed to the event's session_id, falling back to a 4-hour window.
 """
-# fcntl is Unix-only (macOS/Linux). This project targets macOS.
-# If Windows support is ever needed, replace with msvcrt or a
-# cross-platform lock library.
+# fcntl is Unix-only (macOS/Linux). Replace with msvcrt or a
+# cross-platform lock library if Windows support is ever needed.
 import fcntl
 import json
 import os
 import sys
 import time
-import yaml
 
+from hook_io import (emit_deny, enter_project_root, load_config, path_from,
+                     read_event, relative_to_root)
 
-CONFIG_PATH = "compliance_config.yaml"
 DEFAULT_SESSION_STATE = ".claude/session_reads.json"
-# Sessions older than 4 hours are considered stale
+# Fallback staleness window, used only when the event carries no session_id.
 SESSION_TIMEOUT_SECONDS = 4 * 60 * 60
 
 
-def load_config():
-    try:
-        with open(CONFIG_PATH, "r") as f:
-            return yaml.safe_load(f) or {}
-    except FileNotFoundError:
-        print(f"Error: {CONFIG_PATH} not found in {os.getcwd()}",
-              file=sys.stderr)
-        sys.exit(1)
-    except yaml.YAMLError as e:
-        print(f"Error: invalid YAML in {CONFIG_PATH}: {e}",
-              file=sys.stderr)
-        sys.exit(1)
+def fresh_state(session_id):
+    return {"session_id": session_id, "timestamp": time.time(), "reads": {}}
 
 
-def load_session_state(state_path):
-    """Load session reads; wipe if stale or corrupted."""
-    if not os.path.exists(state_path):
-        return {"timestamp": time.time(), "reads": {}, "confirmations": []}
-
+def load_session_state(state_path, session_id):
+    """Load session reads; start fresh on a new session, staleness or corruption."""
     try:
         with open(state_path, "r") as f:
             state = json.load(f)
-    except (json.JSONDecodeError, ValueError):
-        # Corrupted file (likely from concurrent write race) — reset
-        return {"timestamp": time.time(), "reads": {}, "confirmations": []}
-
-    # Wipe if stale (from prior/crashed session)
-    age = time.time() - state.get("timestamp", 0)
-    if age > SESSION_TIMEOUT_SECONDS:
-        return {"timestamp": time.time(), "reads": {}, "confirmations": []}
-
+    except (OSError, ValueError):
+        return fresh_state(session_id)
+    if not isinstance(state, dict):
+        return fresh_state(session_id)
+    if session_id and state.get("session_id") != session_id:
+        return fresh_state(session_id)
+    if time.time() - state.get("timestamp", 0) > SESSION_TIMEOUT_SECONDS:
+        return fresh_state(session_id)
+    state.setdefault("reads", {})
     return state
 
 
 def save_session_state(state_path, state):
-    os.makedirs(os.path.dirname(state_path), exist_ok=True)
+    os.makedirs(os.path.dirname(state_path) or ".", exist_ok=True)
     tmp_path = state_path + f".{os.getpid()}.tmp"
     with open(tmp_path, "w") as f:
         json.dump(state, f, indent=2)
@@ -67,77 +59,68 @@ def save_session_state(state_path, state):
 
 
 def find_module_for_file(file_path, module_map):
-    """Return the module name and context file for a given source file."""
-    for module_name, module_info in module_map.items():
-        source_dir = module_info.get("source_dir", "")
-        # Ensure trailing separator so 'Tower' doesn't match 'Towers'
-        prefix = source_dir if source_dir.endswith(os.sep) else source_dir + os.sep
-        if file_path.startswith(prefix) or file_path == source_dir:
+    """Return (module name, context file) for a project-relative path."""
+    for module_name, module_info in (module_map or {}).items():
+        source_dir = (module_info or {}).get("source_dir", "").rstrip("/")
+        if source_dir and (file_path == source_dir or file_path.startswith(source_dir + "/")):
             return module_name, module_info.get("context_file", "")
     return None, None
 
 
-def record_read(state_path, file_path):
-    """Record a file read. Uses file locking for concurrency safety."""
+def record_read(state_path, file_path, session_id):
+    """Record a file read under an exclusive lock (hooks can run concurrently)."""
     lock_path = state_path + ".lock"
-    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    os.makedirs(os.path.dirname(lock_path) or ".", exist_ok=True)
     with open(lock_path, "w") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
-            state = load_session_state(state_path)
+            state = load_session_state(state_path, session_id)
             state["reads"][file_path] = time.time()
             save_session_state(state_path, state)
         finally:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
-def check_gate(state_path, target_file, module_map):
-    """Returns None if allowed, or error message if blocked."""
+def check_gate(state_path, target_file, module_map, session_id):
+    """Return None if allowed, or the reason the edit is blocked."""
     module_name, context_file = find_module_for_file(target_file, module_map)
-
-    # File not in any mapped module — allow
     if module_name is None:
         return None
-
-    state = load_session_state(state_path)
-
-    # Check if CONTEXT file was read
-    if context_file not in state.get("reads", {}):
-        return (
-            f"⛔ READ GATE: You are editing {target_file} but have not confirmed "
-            f"reading {os.path.basename(context_file)}. Read the file and output:\n"
-            f"CONTEXT READ: {os.path.basename(context_file)} | state: <phase> "
-            f"| last change: <date+desc> | open tasks: <N>"
-        )
-
-    return None
+    reads = load_session_state(state_path, session_id).get("reads", {})
+    if context_file in reads:
+        return None
+    name = os.path.basename(context_file)
+    return (
+        f"⛔ READ GATE: {target_file} is in module '{module_name}'. Read "
+        f"{context_file} first, then output:\n"
+        f"CONTEXT READ: {name} | state: <phase> | last change: <date+desc> "
+        f"| open tasks: <N>"
+    )
 
 
 def main():
-    """Usage: claude_read_gate.py <check|record> <file_path>"""
-    if len(sys.argv) < 3:
-        print("Usage: claude_read_gate.py <check|record> <file_path>", file=sys.stderr)
-        sys.exit(1)
-
+    """Usage: claude_read_gate.py <check|record> [file_path]  (event on stdin)"""
+    if len(sys.argv) < 2 or sys.argv[1] not in ("check", "record"):
+        print("Usage: claude_read_gate.py <check|record> [file_path]", file=sys.stderr)
+        return 1
     action = sys.argv[1]
-    file_path = sys.argv[2]
-
-    config = load_config()
-    read_gate_config = config.get("read_gate", {})
-    module_map = read_gate_config.get("module_map", {}) or {}
-    state_path = read_gate_config.get("session_state_file", DEFAULT_SESSION_STATE)
+    event = read_event()
+    root = enter_project_root(event)
+    file_path = relative_to_root(path_from(sys.argv, event), root)
+    if not file_path:
+        return 0
+    gate_config = load_config().get("read_gate") or {}
+    state_path = gate_config.get("session_state_file", DEFAULT_SESSION_STATE)
+    session_id = event.get("session_id", "")
 
     if action == "record":
-        record_read(state_path, file_path)
-    elif action == "check":
-        error = check_gate(state_path, file_path, module_map)
-        if error:
-            print(error)
-            sys.exit(1)
+        record_read(state_path, file_path, session_id)
     else:
-        print(f"Unknown action: {action}", file=sys.stderr)
-        sys.exit(1)
+        reason = check_gate(state_path, file_path, gate_config.get("module_map"), session_id)
+        if reason:
+            emit_deny(reason)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

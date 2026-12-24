@@ -1,6 +1,6 @@
 # CONTEXT.md
 
-Version: 2.8.1
+Version: 2.9.0
 
 ---
 
@@ -51,6 +51,7 @@ Version: 2.8.1
 
 <!-- Most recent first. Keep 10-20 entries. Oldest roll off. Include file names and test counts. -->
 
+- **2026-12-23:** Hook I/O fix (plan: `docs/superpowers/plans/2026-12-23-hook-stdin-io.md`). Read gate, advisory scan, token monitor and subagent gate were silent no-ops (`$FILE_PATH` is never set; exit 1 never blocks; exit-0 output never reaches the model). Added `hooks/hook_io.py`; all Claude Code hooks now read the stdin event, resolve `$CLAUDE_PROJECT_DIR`, and answer in hook JSON. `.claude/settings.json` + `setup.sh` command strings updated; `compliance_config.yaml` gained `subagent_gate:`. Tests 26 → 71. `CONTEXT_hooks.md` v1.8.0→v1.9.0, README v3.2.0→v3.3.0.
 - **2026-09-24:** `hooks/pre-commit` (285→287 lines) — URL and IP literal checks
   skip config files. Backported from a downstream project where the hook blocked
   API endpoints in `config.yaml`; blocking them there contradicts Tier 1 rule 3,
@@ -169,11 +170,12 @@ project/
 │   └── compliance_monitor.md          # compliance auditor agent definition
 ├── hooks/
 │   ├── pre-commit                  (285 lines)  # git pre-commit hard gate
+│   ├── hook_io.py                  (123 lines)  # shared stdin/JSON I/O for Claude Code hooks
 │   ├── parse_config.py             (72 lines)   # YAML parser fallback for shell hooks
-│   ├── claude_read_gate.py         (143 lines)  # Claude Code PreToolUse read gate
-│   ├── claude_subagent_gate.py     (121 lines)  # Claude Code PreToolUse subagent compliance gate
-│   ├── claude_advisory_scan.py     (148 lines)  # Claude Code PostToolUse advisory scanner
-│   ├── claude_token_monitor.py     (114 lines)  # Claude Code PostToolUse token-size monitor for critical .md files
+│   ├── claude_read_gate.py         (126 lines)  # Claude Code PreToolUse read gate
+│   ├── claude_subagent_gate.py     (132 lines)  # Claude Code PreToolUse subagent compliance gate
+│   ├── claude_advisory_scan.py     (136 lines)  # Claude Code PostToolUse advisory scanner
+│   ├── claude_token_monitor.py     (112 lines)  # Claude Code PostToolUse token-size monitor for critical .md files
 │   ├── claude_commit_gate.py       (112 lines)  # Claude Code PreToolUse Bash gate: commit/push needs approval
 │   └── tdd_reminder.txt             (74 lines)  # TDD text injected into subagent prompts
 ├── plans/
@@ -190,9 +192,10 @@ project/
 ├── scripts/
 │   └── [script].py        (XX lines)  — [Description]
 └── tests/
-    ├── conftest.py           (XX lines)   — Shared test fixtures
+    ├── conftest.py           (77 lines)   — Shared fixtures: run hooks as Claude Code does
     ├── test_parse_config.py  (88 lines)   — 10 tests for hooks/parse_config.py
     ├── test_claude_commit_gate.py (86 lines) — 16 tests for hooks/claude_commit_gate.py
+    ├── test_hook_io.py + test_claude_{read_gate,advisory_scan,token_monitor,subagent_gate}.py — 45 tests for the hook I/O contract
     ├── test_[module1].py     (XX lines)   — X tests for [module 1]
     └── test_[module2].py     (XX lines)   — X tests for [module 2]
 ```

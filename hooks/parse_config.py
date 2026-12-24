@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
+# PRD: docs/superpowers/plans/2026-04-05-template-enforcement-overhaul.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """Parse compliance_config.yaml and output KEY=VALUE pairs for shell hooks.
 

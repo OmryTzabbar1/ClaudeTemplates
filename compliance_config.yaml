@@ -115,6 +115,12 @@ compliance_monitor:
     - id: "advisory_dismissals_reviewed"
       description: "Every dismissed advisory warning has a justification of min_justification_length+ chars"
 
+# --- Claude Code PreToolUse Agent: compliance injector ---
+# Consumed by hooks/claude_subagent_gate.py. Subagents of these types cannot
+# edit files, so the compliance + TDD reminder is not appended to their prompt.
+subagent_gate:
+  skip_subagent_types: ["Explore", "Plan", "claude-code-guide", "web-fetch", "statusline-setup"]
+
 # --- Claude Code PreToolUse Bash: commit/push approval gate ---
 # Consumed by hooks/claude_commit_gate.py. Any Bash command matching one of
 # these patterns returns an "ask" decision, so the agent must show the staged

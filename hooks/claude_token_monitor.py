@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
+# PRD: docs/superpowers/plans/2026-12-23-hook-stdin-io.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """Claude Code PostToolUse hook: token size monitor.
 
@@ -13,12 +13,16 @@ code blocks, backtick fences, long identifiers, and special characters
 that tokenize less efficiently. Still an estimate — actual token count
 depends on the model's tokenizer.
 
-Subagent read limit: 10000 tokens (from GameConfigDefaults pattern).
-Warning threshold: 8000 tokens (80% of limit).
+Default subagent read limit: 10000 tokens; warning at 8000. Override in
+compliance_config.yaml -> token_monitor. The path comes from the hook event
+on stdin; findings reach Claude as PostToolUse additionalContext JSON.
 """
 import os
 import sys
+
 import yaml
+
+from hook_io import emit_context, enter_project_root, path_from, read_event
 
 CONFIG_PATH = "compliance_config.yaml"
 
@@ -38,11 +42,6 @@ def load_limits():
         return 10000, 8000, 1.5
 
 
-# Loaded once at import time. Config changes after import won't take
-# effect until the hook process is re-invoked (each hook call is a
-# fresh process, so this is effectively per-invocation).
-HARD_LIMIT_TOKENS, WARNING_THRESHOLD_TOKENS, TOKENS_PER_WORD = load_limits()
-
 # Only monitor these critical files that subagents must read
 MONITORED_PATTERNS = [
     "CLAUDE.md",
@@ -52,10 +51,9 @@ MONITORED_PATTERNS = [
 ]
 
 
-def estimate_tokens(text):
+def estimate_tokens(text, tokens_per_word):
     """Estimate token count from text content."""
-    words = len(text.split())
-    return int(words * TOKENS_PER_WORD)
+    return int(len(text.split()) * tokens_per_word)
 
 
 def is_monitored(file_path):
@@ -66,8 +64,9 @@ def is_monitored(file_path):
     return False
 
 
-def check_file(file_path):
-    """Check if a .md file exceeds the token threshold."""
+def check_file(file_path, limits):
+    """Check if a monitored .md file exceeds the token threshold."""
+    hard_limit, warning_threshold, tokens_per_word = limits
     if not file_path.endswith(".md"):
         return None
     if not is_monitored(file_path):
@@ -78,37 +77,36 @@ def check_file(file_path):
     with open(file_path, "r") as f:
         content = f.read()
 
-    tokens = estimate_tokens(content)
+    tokens = estimate_tokens(content, tokens_per_word)
     lines = len(content.splitlines())
 
-    if tokens >= HARD_LIMIT_TOKENS:
+    if tokens >= hard_limit:
         return (
             f"TOKEN LIMIT: {os.path.basename(file_path)} has ~{tokens} tokens "
-            f"({lines} lines) — EXCEEDS the 10000-token subagent read limit. "
+            f"({lines} lines) — EXCEEDS the {hard_limit}-token subagent read limit. "
             f"Subagents will fail to read this file. "
             f"Extract content to a separate file immediately."
         )
-    if tokens >= WARNING_THRESHOLD_TOKENS:
+    if tokens >= warning_threshold:
         return (
             f"TOKEN WARNING: {os.path.basename(file_path)} has ~{tokens} tokens "
-            f"({lines} lines) — approaching the 10000-token subagent read limit. "
+            f"({lines} lines) — approaching the {hard_limit}-token subagent read limit. "
             f"Consider extracting large sections to separate files."
         )
     return None
 
 
 def main():
-    """Entry point: python3 hooks/claude_token_monitor.py <file_path>"""
-    if len(sys.argv) < 2:
-        sys.exit(0)
-
-    file_path = sys.argv[1]
-    warning = check_file(file_path)
-    if warning:
-        print(warning)
-        # Non-blocking — exit 0 so it's advisory, not a gate
-    sys.exit(0)
+    """Entry point: python3 hooks/claude_token_monitor.py [file_path] (event on stdin)."""
+    event = read_event()
+    enter_project_root(event)
+    file_path = path_from(sys.argv, event, index=1)
+    if file_path:
+        warning = check_file(file_path, load_limits())
+        if warning:
+            emit_context("PostToolUse", warning)
+    return 0  # Advisory only — never blocks
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
