@@ -1,22 +1,47 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: plans/2026-04-05-template-enforcement-overhaul.md
+# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """Claude Code PostToolUse hook: token size monitor.
 
 Checks if edited .md files exceed a token threshold that would prevent
 subagents from reading them. Warns before the file becomes unreadable.
 
-Token estimation: ~1.3 tokens per word (conservative for structured text).
-Subagent read limit: 10000 tokens.
+Token estimation: ~1.5 tokens per word. This is intentionally higher
+than the typical ~1.3 for prose because monitored files often contain
+code blocks, backtick fences, long identifiers, and special characters
+that tokenize less efficiently. Still an estimate — actual token count
+depends on the model's tokenizer.
+
+Subagent read limit: 10000 tokens (from GameConfigDefaults pattern).
 Warning threshold: 8000 tokens (80% of limit).
 """
 import os
 import sys
+import yaml
 
-WARNING_THRESHOLD_TOKENS = 8000
-HARD_LIMIT_TOKENS = 10000
-TOKENS_PER_WORD = 1.3
+CONFIG_PATH = "compliance_config.yaml"
+
+
+def load_limits():
+    """Load token limits from config, with hardcoded fallbacks."""
+    try:
+        with open(CONFIG_PATH, "r") as f:
+            config = yaml.safe_load(f) or {}
+        monitor = config.get("token_monitor", {})
+        return (
+            monitor.get("hard_limit", 10000),
+            monitor.get("warning_threshold", 8000),
+            monitor.get("tokens_per_word", 1.5),
+        )
+    except (OSError, IOError, yaml.YAMLError):
+        return 10000, 8000, 1.5
+
+
+# Loaded once at import time. Config changes after import won't take
+# effect until the hook process is re-invoked (each hook call is a
+# fresh process, so this is effectively per-invocation).
+HARD_LIMIT_TOKENS, WARNING_THRESHOLD_TOKENS, TOKENS_PER_WORD = load_limits()
 
 # Only monitor these critical files that subagents must read
 MONITORED_PATTERNS = [

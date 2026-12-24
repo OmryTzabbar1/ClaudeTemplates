@@ -1,6 +1,6 @@
 # ContextModuleDocumentation/CONTEXT_hooks.md
 
-Version: 1.5.0
+Version: 1.8.0
 
 ---
 
@@ -18,6 +18,11 @@ The `hooks` module (`hooks/`) provides enforcement scripts for git pre-commit ga
 
 ## Recent Changes
 
+- **2026-09-24:** `pre-commit` (285→287 lines) — URL and IP literal checks now
+  skip `*config*.yaml` / `*config*.yml`. Found downstream: the hook blocked SEC
+  endpoints in a project's `config.yaml`, which is the one place Tier 1 rule 3
+  says endpoints belong, leaving nowhere legitimate to put them.
+- **2026-09-23:** Added `claude_commit_gate.py` (112 lines) — PreToolUse Bash hook returning an `ask` permission decision for `git commit` / `git push`, so history is never written without the user seeing the staged diff and message. Patterns and reason come from `compliance_config.yaml → commit_gate:`, with documented fallbacks for a bare directory. Tested by `tests/test_claude_commit_gate.py` (16 tests). File map refreshed against `wc -l` — the previous map was missing `claude_token_monitor.py` and `tdd_reminder.txt` and carried stale counts.
 - **2026-04-06:** `claude_subagent_gate.py` — Created PreToolUse hook for Agent tool; injects CLAUDE.md compliance into subagent dispatches (97 lines)
 - **2026-04-06:** `pre-commit` — Added hardcoded Color() detection for C# non-config files; strict TDD check (all .cs files need tests, no heuristic skip)
 - **2026-04-05:** `claude_advisory_scan.py` — Created Claude Code PostToolUse advisory scanner (149 lines)
@@ -41,17 +46,21 @@ The `hooks` module (`hooks/`) provides enforcement scripts for git pre-commit ga
 
 ```
 hooks/
-├── pre-commit               (288 lines)  — git pre-commit hard gate; enforces headers, line limit, no hardcoded values, TDD, Color check
-├── parse_config.py           (60 lines)  — YAML dotted-key resolver; outputs shell-friendly values
-├── claude_read_gate.py      (127 lines)  — PreToolUse hook; blocks Edit/Write until CONTEXT file read
-├── claude_advisory_scan.py  (149 lines)  — PostToolUse hook; advisory hardcoded pattern scanner
-└── claude_subagent_gate.py   (97 lines)  — PreToolUse hook; injects CLAUDE.md compliance into Agent dispatches
+├── pre-commit               (287 lines)  — git pre-commit hard gate; enforces headers, line limit, no hardcoded values, TDD, Color check
+├── parse_config.py           (72 lines)  — YAML dotted-key resolver; outputs shell-friendly values
+├── claude_read_gate.py      (143 lines)  — PreToolUse hook; blocks Edit/Write until CONTEXT file read
+├── claude_advisory_scan.py  (148 lines)  — PostToolUse hook; advisory hardcoded pattern scanner
+├── claude_subagent_gate.py  (121 lines)  — PreToolUse hook; injects CLAUDE.md compliance into Agent dispatches
+├── claude_token_monitor.py  (114 lines)  — PostToolUse hook; warns when critical .md files approach the subagent read ceiling
+├── claude_commit_gate.py    (112 lines)  — PreToolUse Bash hook; returns an "ask" decision for git commit/push
+└── tdd_reminder.txt          (74 lines)  — TDD discipline text injected into subagent prompts
 
 tests/
-└── test_parse_config.py      (88 lines)  — 10 tests for parse_config.py
+├── test_parse_config.py      (88 lines)  — 10 tests for parse_config.py
+└── test_claude_commit_gate.py (86 lines) — 16 tests for claude_commit_gate.py
 ```
 
-Total: 809 lines across 6 files.
+Total: 1,245 lines across 10 files.
 
 ---
 
@@ -85,5 +94,6 @@ Run this checklist after every change to this module. Do not skip items.
 - [ ] **Removed files** — If you deleted a file: remove it from the File Map above and from `CONTEXT.md`
 - [ ] **Split files** — If you split a file: update the original's line count, add the new file(s) everywhere, update imports in consumers
 - [ ] **Interface changes** — If filenames or output formats changed: update the Interface Contracts table in `CONTEXT.md`
+- [ ] **`docs/SCRIPT_PURPOSES.md` updated** — Every new hook gets a Script Registry entry. Hooks are infrastructure, not deliverable content, so a Deliverable → Code Provenance row is usually not needed — note "internal — does not surface in the deliverable" if registering.
 - [ ] **Version bump** — Increment this file's version per the Version Decision Table above
 - [ ] **Recent Changes** — Add a dated bullet to the Recent Changes section above

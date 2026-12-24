@@ -1,6 +1,6 @@
 # ContextModuleDocumentation/CONTEXT_[MODULE].md
 
-Version: 1.3.0
+Version: 1.5.0
 
 <!--
 This is the EMPTY TEMPLATE. Copy it to `ContextModuleDocumentation/CONTEXT_<your-module>.md`
@@ -102,6 +102,8 @@ Run this checklist after every change to this module. Do not skip items.
 - [ ] **Removed files** — If you deleted a file: remove it from the File Map above and from `CONTEXT.md` *(verified by compliance monitor)*
 - [ ] **Split files** — If you split a file: update the original's line count, add the new file(s) everywhere, update imports in consumers
 - [ ] **Interface changes** — If filenames or output formats changed: update the Interface Contracts table in `CONTEXT.md` *(verified by compliance monitor)*
+- [ ] **`docs/SCRIPT_PURPOSES.md` updated** — Every new source file gets a Script Registry entry; if the change surfaces something into the project's reader-facing deliverable (a new figure/table/screen/endpoint/etc.), also add a row under Deliverable → Code Provenance. See `docs/SCRIPT_PURPOSES.md` § Maintenance Rules.
 - [ ] **README.md** — If this change moves a phase status, alters the tech stack, restructures the repo layout, changes getting-started steps, or adds/removes the module: update `README.md` and bump its version. Routine module work does NOT require a README touch — see CONTEXT.md § README.md Maintenance for the trigger list.
+- [ ] **Session docs** — `docs/PROGRESS.md` reflects what actually shipped this session, and `plans/PROJECT_PLAN.md` has its checklist items ticked and a session-log entry appended. See CLAUDE.md § Work Session Rituals.
 - [ ] **Version bump** — Increment this file's version per the Version Decision Table above
 - [ ] **Recent Changes** — Add a dated bullet to the Recent Changes section above

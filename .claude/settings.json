@@ -18,6 +18,16 @@
             "command": "python3 hooks/claude_subagent_gate.py"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/claude_commit_gate.py",
+            "statusMessage": "Checking for git commit/push"
+          }
+        ]
       }
     ],
     "PostToolUse": [

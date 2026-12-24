@@ -1,6 +1,6 @@
 # ContextModuleDocumentation/CONTEXT_config.md
 
-Version: 1.4.0
+Version: 1.5.0
 
 <!--
 This is an EXAMPLE of a populated per-module CONTEXT file, showing what
@@ -95,6 +95,7 @@ Run this checklist after every change to this module. Do not skip items.
 - [ ] **Removed files** — N/A
 - [ ] **Split files** — N/A
 - [ ] **Interface changes** — N/A (FeatureFlags is consumed only by the toggle decorator inside this module)
+- [x] **`docs/SCRIPT_PURPOSES.md` updated** — `feature_flags` itself is internal; not user-visible in the deliverable. No Provenance row needed; Script Registry entry for `app_config.py` updated to mention the new public model.
 - [ ] **README.md** — N/A (module list unchanged, no phase shift, no tech-stack change)
 - [x] **Version bump** — 1.3.0 → 1.4.0 (new field on a public model = minor)
 - [x] **Recent Changes** — Added 2026-04-15 entry above

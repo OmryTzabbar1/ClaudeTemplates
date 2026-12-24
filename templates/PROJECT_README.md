@@ -1,6 +1,6 @@
 # [PROJECT_NAME]
 
-Version: 0.1.0
+Version: 0.2.0
 
 <!--
 This is the FRONT-DOOR README template for downstream projects scaffolded
@@ -75,6 +75,8 @@ This codebase enforces a small set of hard rules. **Read [`CLAUDE.md`](CLAUDE.md
 - **150-line cap** on source files (test files exempt). Refactor or split before committing.
 - **No hardcoded values.** Numeric thresholds, paths, URLs, model names, etc. come from a config file, environment variable, or function parameter with a documented default.
 - **File header** required on every source file (Area / PRD / NOTE).
+- **One TDD cycle per commit** — failing test watched failing, minimum implementation, green, refactor, commit. Never commit a red tree. The refactor step is required; "nothing needs cleaning" is a valid answer as long as the question got asked.
+- **Commits and pushes pause for approval** — a Claude Code hook shows the staged diff and message first.
 - **CONTEXT files are the source of truth** for module state. Update the relevant `CONTEXT_*.md` after every meaningful change and bump its semantic version.
 
 Before working on a module, read [`CONTEXT.md`](CONTEXT.md) and the module's `ContextModuleDocumentation/CONTEXT_<MODULE>.md`.

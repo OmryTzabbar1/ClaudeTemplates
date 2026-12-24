@@ -114,3 +114,38 @@ compliance_monitor:
       description: "No deleted files still referenced in CONTEXT files"
     - id: "advisory_dismissals_reviewed"
       description: "Every dismissed advisory warning has a justification of min_justification_length+ chars"
+
+# --- Claude Code PreToolUse Bash: commit/push approval gate ---
+# Consumed by hooks/claude_commit_gate.py. Any Bash command matching one of
+# these patterns returns an "ask" decision, so the agent must show the staged
+# diff and the proposed message before history is written.
+commit_gate:
+  patterns:
+    - "\\bgit\\b[^;&|]*\\b(commit|push)\\b"
+  reason: "Project rule: show the staged diff and the proposed commit message, then get explicit approval before committing or pushing."
+
+# --- TDD workflow: the working rhythm and its quality gates ---
+# Filled in during project intake (docs/PROJECT_INTAKE.md). CLAUDE.md § The TDD
+# Cycle describes the discipline; this block holds the project's actual commands
+# so hooks, plans, and subagents all read the same source of truth.
+tdd:
+  # Command that must be green before every commit and at session start/end.
+  test_command: "pytest tests/"
+  # A test that pins the contract the deliverable is judged on — a graders'
+  # sample test, a golden-output comparison, an acceptance scenario. Empty
+  # string if the project genuinely has none.
+  acceptance_test: ""
+  # Non-negotiable: a new test is run and watched failing before implementation.
+  watch_fail_required: true
+  # Refactor is a step in every cycle; "nothing to clean" is a valid answer.
+  refactor_step_required: true
+  mutation:
+    # Empty command disables the mutation gate for this project.
+    command: ""
+    paths: []
+    survivors_allowed: 0
+  session:
+    open_with_commit: true
+    close_with_commit: true
+    progress_file: "docs/PROGRESS.md"
+    plan_file: "plans/PROJECT_PLAN.md"

@@ -1,6 +1,6 @@
 # CONTEXT.md
 
-Version: 2.6.0
+Version: 2.8.1
 
 ---
 
@@ -51,6 +51,12 @@ Version: 2.6.0
 
 <!-- Most recent first. Keep 10-20 entries. Oldest roll off. Include file names and test counts. -->
 
+- **2026-09-24:** `hooks/pre-commit` (285→287 lines) — URL and IP literal checks
+  skip config files. Backported from a downstream project where the hook blocked
+  API endpoints in `config.yaml`; blocking them there contradicts Tier 1 rule 3,
+  which says endpoints belong in config. `CONTEXT_hooks.md` v1.7.0→v1.8.0.
+- **2026-09-23:** TDD workflow backport (plan: `docs/superpowers/plans/2026-09-23-tdd-workflow-backport.md`). Added `hooks/claude_commit_gate.py` (112 lines) + `tests/test_claude_commit_gate.py` (16 tests, suite now 26). Added `templates/PROJECT_INTAKE.md` (blocking intake questionnaire), `templates/PROGRESS.md`, `templates/PROJECT_PLAN.md` (multi-session plan with ordered TDD checklists). `compliance_config.yaml` gained `commit_gate:` and `tdd:` blocks. `CLAUDE.md` v2.3.0→v2.4.0: new Tier 2 sections — Project Intake, The TDD Cycle, Quality Gates, Work Session Rituals, Commits — plus six checklist items. `setup.sh` copies the new hook and templates, wires the Bash matcher, and makes intake step 1. `CONTEXT_MODULE.md` v1.4.0→v1.5.0, `templates/PROJECT_README.md` v0.1.0→v0.2.0, `CONTEXT_hooks.md` v1.6.0→v1.7.0 (file map refreshed against `wc -l`). Discipline backported from the `SE201-Coursework` project, where it was developed in practice.
+- **2026-04-27:** Added `templates/SCRIPT_PURPOSES.md` (v0.1.0, 141 lines) — empty template for a project's deliverable-to-code provenance file. Backported from a downstream stats-pipeline project where the analysis report (DOCX) had drifted from code with no traceback path. Wired into `CLAUDE.md` (v2.2.0→v2.3.0): Tier 2 "Register every new file" rule extended; Pre-Completion Compliance Checklist gained an advisory bullet. `setup.sh` (255→262 lines): copies `templates/SCRIPT_PURPOSES.md` to `docs/SCRIPT_PURPOSES.md` if the downstream project has none. `CONTEXT_MODULE.md` (v1.3.0→v1.4.0), `templates/CONTEXT_MODULE_EXAMPLE.md` (v1.4.0→v1.5.0), and `ContextModuleDocumentation/CONTEXT_hooks.md` (v1.5.0→v1.6.0) gained a new Module Change Checklist item. CONTEXT.md bumped to v2.7.0.
 - **2026-04-17:** Added `templates/CONTEXT_MODULE_EXAMPLE.md` — populated example of a per-module CONTEXT file (fictional Config module, ~120 lines) showing what real Recent Changes, File Map line counts, Key Decisions, and a checked-off Module Change Checklist look like. Added a header pointer in `CONTEXT_MODULE.md` (v1.2.0→v1.3.0) directing users to the example. Bumped CONTEXT.md to v2.6.0.
 - **2026-04-17:** Backported `.gitignore` from TowerDefense — added `.gitignore` at CT root (Python + Claude session files + IDE + OS) and a generic `templates/gitignore` (same content plus a commented Unity section for downstream Unity projects). Updated `setup.sh` (246→255 lines): if the downstream project has no `.gitignore`, seed it from `templates/gitignore`; the existing per-entry append for Claude session files now acts as an idempotent backstop. Bumped CONTEXT.md to v2.5.0.
 - **2026-04-17:** Accuracy sweep — `setup.sh` (213→246 lines): (1) added `claude_token_monitor.py` to the hook copy loop — was missing despite being part of the live hook set, (2) replaced `HOOKS_CONFIG` with the actual nested `{matcher, hooks: [{type, command}]}` JSON shape used by `.claude/settings.json` and added the token-monitor PostToolUse entry, (3) added a `copy_if_missing` step that places `templates/PROJECT_README.md` as the new project's `README.md`, (4) renumbered Next Steps to put README customization first. CONTEXT.md file map: synced hooks/ section — added `claude_subagent_gate.py` and `claude_token_monitor.py`, corrected pre-commit/parse_config/read_gate/advisory_scan line counts to match `wc -l`. Bumped CONTEXT.md to v2.4.0.
@@ -127,6 +133,10 @@ Input → Processing → Output
 - Working on [module 1] → read `ContextModuleDocumentation/CONTEXT_[module1].md`
 - Working on [module 2] → read `ContextModuleDocumentation/CONTEXT_[module2].md`
 
+### Cross-cutting reference doc
+
+- **`docs/SCRIPT_PURPOSES.md`** — Provenance map: every element of the project's reader-facing deliverable (report sections, screens, endpoints, library functions — whatever the project ships) linked back to the script(s) that produce it, plus a per-script registry going the other way. Read this when you have a feature/finding and need to find the code, or when you have a script and need to know what shipped output depends on it. Maintenance rule: every new source file under `src/` (or equivalent) must register here in the same task that creates it. See § Maintenance Rules at the bottom of that file.
+
 ---
 
 ## Architecture & File Map
@@ -140,11 +150,15 @@ project/
 ├── CLAUDE.md                           # project rules (tiered)
 ├── CONTEXT.md                          # this file — living project snapshot
 ├── CONTEXT_MODULE.md                   # template for new context files
-├── compliance_config.yaml (114 lines)  # machine-readable policy for hooks
-├── setup.sh              (255 lines)    # project setup with safe hook install
+├── compliance_config.yaml (151 lines)  # machine-readable policy for hooks (incl. commit_gate:, tdd:)
+├── setup.sh              (262 lines)    # project setup with safe hook install
 ├── .gitignore                          # CT's own ignore rules (Python, IDE, OS, Claude session files)
 ├── templates/
 │   ├── PROJECT_README.md               # front-door README template for downstream projects
+│   ├── PROJECT_INTAKE.md               # blocking intake questionnaire (setup.sh seeds it as docs/PROJECT_INTAKE.md)
+│   ├── PROGRESS.md                     # session-facing progress file (setup.sh seeds it as docs/PROGRESS.md)
+│   ├── PROJECT_PLAN.md                 # multi-session plan with ordered TDD checklists (setup.sh seeds it as plans/PROJECT_PLAN.md)
+│   ├── SCRIPT_PURPOSES.md              # empty deliverable-to-code provenance template (setup.sh seeds it as docs/SCRIPT_PURPOSES.md)
 │   ├── gitignore                        # generic .gitignore template (downstream projects; setup.sh seeds it)
 │   └── CONTEXT_MODULE_EXAMPLE.md        # populated worked example of a per-module CONTEXT file
 ├── ContextModuleDocumentation/
@@ -159,7 +173,9 @@ project/
 │   ├── claude_read_gate.py         (143 lines)  # Claude Code PreToolUse read gate
 │   ├── claude_subagent_gate.py     (121 lines)  # Claude Code PreToolUse subagent compliance gate
 │   ├── claude_advisory_scan.py     (148 lines)  # Claude Code PostToolUse advisory scanner
-│   └── claude_token_monitor.py     (114 lines)  # Claude Code PostToolUse token-size monitor for critical .md files
+│   ├── claude_token_monitor.py     (114 lines)  # Claude Code PostToolUse token-size monitor for critical .md files
+│   ├── claude_commit_gate.py       (112 lines)  # Claude Code PreToolUse Bash gate: commit/push needs approval
+│   └── tdd_reminder.txt             (74 lines)  # TDD text injected into subagent prompts
 ├── plans/
 │   └── YYYY-MM-DD-[plan-name].md      # implementation plan
 ├── docs/superpowers/specs/
@@ -176,6 +192,7 @@ project/
 └── tests/
     ├── conftest.py           (XX lines)   — Shared test fixtures
     ├── test_parse_config.py  (88 lines)   — 10 tests for hooks/parse_config.py
+    ├── test_claude_commit_gate.py (86 lines) — 16 tests for hooks/claude_commit_gate.py
     ├── test_[module1].py     (XX lines)   — X tests for [module 1]
     └── test_[module2].py     (XX lines)   — X tests for [module 2]
 ```
@@ -296,3 +313,6 @@ Routine intra-module work — adding a feature, fixing a bug, refactoring a file
 
 - **[Decision]** — [What was decided and why]
 - **[Decision]** — [What was decided and why]
+- **The TDD cycle is documented, not assumed** — Tier 1 said "write tests first"; it did not say what a day of work looks like. `CLAUDE.md § The TDD Cycle` now names the watched failure, the mandatory refactor step, the one-cycle-per-commit rule, and the session bookends, so every downstream project inherits the rhythm instead of reinventing it.
+- **Projects are interviewed, not guessed at** — `docs/PROJECT_INTAKE.md` blocks code until the user has answered what the deliverable is, how it gets verified, how the work is paced, and what constrains it. Guessing a test command or missing an acceptance test is discovered at delivery, which is the worst time to discover it.
+- **Commits need a human** — `claude_commit_gate.py` returns `ask` rather than blocking outright, so the user sees the diff and decides. Advisory hooks are ignorable; history-writing is not.

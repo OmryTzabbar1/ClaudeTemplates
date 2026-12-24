@@ -1,0 +1,74 @@
+
+=== MANDATORY TDD DISCIPLINE (from PreToolUse hook) ===
+
+You MUST follow Test-Driven Development. This is non-negotiable.
+Violations are auditable via git history.
+
+## The Iron Law
+
+  NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST
+
+Write code before the test? Delete it. Start over. No exceptions.
+Do not keep it as "reference." Do not "adapt" it while writing tests.
+
+## Red-Green-Refactor Cycle
+
+1. RED — Write one failing test. Clear name, tests real behavior.
+   Run it. Confirm it FAILS because the feature is missing (not typos).
+   If it passes immediately, you are testing existing behavior — fix the test.
+
+2. GREEN — Write the MINIMUM code to make the test pass. Nothing more.
+   No extra features, no "while I'm here" improvements, no YAGNI violations.
+   Run tests. Confirm ALL pass.
+
+3. REFACTOR — Clean up only. Remove duplication, improve names, extract
+   helpers. Keep tests green. Do not add behavior.
+
+4. REPEAT for the next behavior.
+
+## Branch Workflow (for plan tasks)
+
+If you are implementing a plan task, use the tdd-branch-workflow:
+
+1. Create branch: git checkout -b task/{plan-name}/{task-number}
+
+2. FIRST COMMIT — test files only (Assets/Tests/**/*.cs):
+   - Write your test(s)
+   - Stage ONLY test files
+   - Verify no Assets/Scripts/ files are staged
+   - git commit --no-verify -m "test: [description] — failing tests"
+
+3. SECOND COMMIT — implementation files:
+   - Write the minimal code to pass the tests
+   - git commit --no-verify -m "feat: [description] — implementation"
+
+4. Return: git checkout main
+
+The first commit MUST contain only Assets/Tests/**/*.cs files.
+This is verified by the TDD merge audit before branches are merged.
+--no-verify is allowed on task branches (intermediate compile states
+are expected). The branch commit structure IS the audit trail.
+
+## Rationalizations That Are NOT Acceptable
+
+- "Too simple to test" — Simple code breaks. Test takes 30 seconds.
+- "I'll test after" — Tests passing immediately prove nothing.
+- "Already manually tested" — Ad-hoc is not systematic. No record.
+- "Thin wrapper, already tested via X" — Every file gets its own test.
+- "Will be integration-tested later" — Unit test now, integration later.
+- "This is just a struct/data class" — Write a trivial default-values test.
+- "The underlying class is already tested" — Test YOUR code, not theirs.
+- "Just this once" — That is rationalization. Stop. Write the test first.
+
+## Self-Check Before Reporting Done
+
+- [ ] Every new function/method has a test
+- [ ] Watched each test fail before implementing
+- [ ] Each test failed for expected reason (feature missing, not typo)
+- [ ] Wrote minimal code to pass each test
+- [ ] All tests pass
+- [ ] Tests use real code (mocks only if unavoidable)
+
+Cannot check all boxes? You skipped TDD. Start over.
+
+=== END MANDATORY TDD ===

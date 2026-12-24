@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: plans/2026-04-05-template-enforcement-overhaul.md
+# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """Claude Code PreToolUse hook: read gate.
-
-Blocks Edit/Write tool calls on module source files until the agent has:
-1. Called Read on the module's CONTEXT file in this session
-2. Output the structured CONTEXT READ confirmation line
-
-Reads module_map from compliance_config.yaml.
+Blocks Edit/Write on module source files until the agent has read the
+module's CONTEXT file. Reads module_map from compliance_config.yaml.
 Tracks session state in .claude/session_reads.json.
 """
+# fcntl is Unix-only (macOS/Linux). This project targets macOS.
+# If Windows support is ever needed, replace with msvcrt or a
+# cross-platform lock library.
+import fcntl
 import json
 import os
 import sys
@@ -25,17 +25,30 @@ SESSION_TIMEOUT_SECONDS = 4 * 60 * 60
 
 
 def load_config():
-    with open(CONFIG_PATH, "r") as f:
-        return yaml.safe_load(f)
+    try:
+        with open(CONFIG_PATH, "r") as f:
+            return yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        print(f"Error: {CONFIG_PATH} not found in {os.getcwd()}",
+              file=sys.stderr)
+        sys.exit(1)
+    except yaml.YAMLError as e:
+        print(f"Error: invalid YAML in {CONFIG_PATH}: {e}",
+              file=sys.stderr)
+        sys.exit(1)
 
 
 def load_session_state(state_path):
-    """Load session reads, wiping if stale."""
+    """Load session reads; wipe if stale or corrupted."""
     if not os.path.exists(state_path):
         return {"timestamp": time.time(), "reads": {}, "confirmations": []}
 
-    with open(state_path, "r") as f:
-        state = json.load(f)
+    try:
+        with open(state_path, "r") as f:
+            state = json.load(f)
+    except (json.JSONDecodeError, ValueError):
+        # Corrupted file (likely from concurrent write race) — reset
+        return {"timestamp": time.time(), "reads": {}, "confirmations": []}
 
     # Wipe if stale (from prior/crashed session)
     age = time.time() - state.get("timestamp", 0)
@@ -47,31 +60,39 @@ def load_session_state(state_path):
 
 def save_session_state(state_path, state):
     os.makedirs(os.path.dirname(state_path), exist_ok=True)
-    with open(state_path, "w") as f:
+    tmp_path = state_path + f".{os.getpid()}.tmp"
+    with open(tmp_path, "w") as f:
         json.dump(state, f, indent=2)
+    os.replace(tmp_path, state_path)
 
 
 def find_module_for_file(file_path, module_map):
     """Return the module name and context file for a given source file."""
     for module_name, module_info in module_map.items():
         source_dir = module_info.get("source_dir", "")
-        if file_path.startswith(source_dir):
+        # Ensure trailing separator so 'Tower' doesn't match 'Towers'
+        prefix = source_dir if source_dir.endswith(os.sep) else source_dir + os.sep
+        if file_path.startswith(prefix) or file_path == source_dir:
             return module_name, module_info.get("context_file", "")
     return None, None
 
 
 def record_read(state_path, file_path):
-    """Called by PostToolUse on Read to record a file was read."""
-    state = load_session_state(state_path)
-    state["reads"][file_path] = time.time()
-    save_session_state(state_path, state)
+    """Record a file read. Uses file locking for concurrency safety."""
+    lock_path = state_path + ".lock"
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    with open(lock_path, "w") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            state = load_session_state(state_path)
+            state["reads"][file_path] = time.time()
+            save_session_state(state_path, state)
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 def check_gate(state_path, target_file, module_map):
-    """Check if the read gate allows editing target_file.
-
-    Returns None if allowed, or an error message string if blocked.
-    """
+    """Returns None if allowed, or error message if blocked."""
     module_name, context_file = find_module_for_file(target_file, module_map)
 
     # File not in any mapped module — allow
@@ -93,12 +114,7 @@ def check_gate(state_path, target_file, module_map):
 
 
 def main():
-    """Entry point for hook invocation.
-
-    Usage:
-        Pre-edit check: python3 hooks/claude_read_gate.py check <target_file>
-        Record a read:  python3 hooks/claude_read_gate.py record <file_path>
-    """
+    """Usage: claude_read_gate.py <check|record> <file_path>"""
     if len(sys.argv) < 3:
         print("Usage: claude_read_gate.py <check|record> <file_path>", file=sys.stderr)
         sys.exit(1)

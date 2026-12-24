@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: plans/2026-04-05-template-enforcement-overhaul.md
+# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """Parse compliance_config.yaml and output KEY=VALUE pairs for shell hooks.
 
@@ -10,7 +10,10 @@ Example: python3 hooks/parse_config.py pre_commit.max_file_lines
 
 For list values, outputs one item per line.
 For dict values, outputs key=value per line.
+Note: dict output uses '=' delimiter — values containing '=' will
+produce ambiguous output. Not a concern for typical config values.
 """
+import os
 import sys
 import yaml
 
@@ -34,8 +37,17 @@ def main():
     config_path = "compliance_config.yaml"
     key_path = sys.argv[1]
 
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
+    try:
+        with open(config_path, "r") as f:
+            config = yaml.safe_load(f)
+    except FileNotFoundError:
+        print(f"Error: {config_path} not found in {os.getcwd()}",
+              file=sys.stderr)
+        sys.exit(1)
+    except yaml.YAMLError as e:
+        print(f"Error: invalid YAML in {config_path}: {e}",
+              file=sys.stderr)
+        sys.exit(1)
 
     value = resolve(config, key_path)
     if value is None:

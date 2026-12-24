@@ -2,7 +2,7 @@
 
 **IMPORTANT: Read this entire file before making ANY code changes.**
 
-Version: 2.2.0
+Version: 2.4.0
 
 ---
 
@@ -53,7 +53,75 @@ Every subagent working on this project MUST, in this order:
 - **Modularity** — Single responsibility per module. If it needs a long explanation, it does too much.
 - **Check existing code first** — Search the codebase before implementing. Never duplicate logic.
 - **Reuse before writing** — Wire into existing functions and modules. New code is a last resort.
-- **Register every new file** — When creating a new source file (including splits/extractions), immediately: add the file header, add it to the module's CONTEXT_*.md and CONTEXT.md file maps with line count, and add it to the Interface Contracts table if it produces or consumes files.
+- **Register every new file** — When creating a new source file (including splits/extractions), immediately: add the file header, add it to the module's CONTEXT_*.md and CONTEXT.md file maps with line count, add it to the Interface Contracts table if it produces or consumes files, AND add it to `docs/SCRIPT_PURPOSES.md` under the Script Registry. If the new file or its output surfaces a number, screen, endpoint, or other element in the project's reader-facing deliverable (report, web app, API, library, build), also add a row under Deliverable → Code Provenance in that same file. `SCRIPT_PURPOSES.md` is the durable bridge between what the project ships and the code that produces it; if it doesn't get updated alongside the code, that link decays.
+
+### Project Intake — ask before building
+
+**Before any code is written in a new project, `docs/PROJECT_INTAKE.md` must be filled in.** If its Status line still says *Intake complete: no*, or any Answer cell still says `[ASK]`, the only permitted work is scaffolding, reading, and asking.
+
+Ask the user the open questions in one batch, in plain language, then write the answers into that file and mirror sections 2–3 into `compliance_config.yaml → tdd:`. Do not invent defaults to avoid asking — a wrong test command or a missed acceptance test surfaces at delivery, which is the most expensive moment to find it. Questions already answered in a brief, spec, or email are recorded with their source, not re-asked.
+
+### The TDD Cycle — how work actually proceeds
+
+Tier 1 rule 1 says tests come first. This is what that looks like in practice, every day, in every module.
+
+**One cycle, one commit:**
+
+> write the failing test → run it and **watch it fail** → implement the minimum → run green → **refactor** → commit
+
+- **Watch it fail first.** A test that has never been red proves nothing. If a new test passes on its first run, either the test is wrong or the behaviour already exists — find out which before writing any implementation.
+- **Minimum implementation.** Enough to turn this test green, no more. Anticipated cases arrive as their own cycles with their own tests.
+- **Never commit a red tree.** Park at green or back the cycle out.
+- **Tests arrive with or before implementation, never after.** "I'll add tests once it works" is the failure mode this rule exists to prevent.
+
+**Refactoring is a required step, not an optional one.** Before every commit, look at what the cycle just produced and ask whether it needs cleaning:
+
+- duplication that should be pulled into a shared function or constant
+- a function that has grown long enough to be doing more than one thing
+- a name that no longer describes what the thing does
+- dead imports, unused fixtures, now-redundant tests
+- logic sitting in the wrong module
+
+If something needs cleaning, clean it and re-run the tests before committing. **If nothing needs cleaning, that is a perfectly good answer** — say so and commit. The requirement is that the question gets asked every cycle, not that every cycle changes something. Continuous cleaning is what keeps files under the 150-line cap without emergency surgery.
+
+### Quality Gates
+
+Commands come from `compliance_config.yaml → tdd:`, filled in at intake. Never hardcode them into a plan or a script.
+
+| Gate | Source | Bar |
+|---|---|---|
+| Test suite | `tdd.test_command` | Green before every commit; enforced by the git pre-commit hook |
+| Acceptance test | `tdd.acceptance_test` | Passes **unchanged**. This is the test the deliverable is judged on — a graders' sample test, a golden-output comparison, a client-signed scenario. If it fails, nothing ships, whatever else is green |
+| Mutation / coverage | `tdd.mutation.command` + `.paths` | No survivors beyond `survivors_allowed`. Applies to the code that produces delivered values, not to thin I/O wrappers |
+| Test isolation | intake §2 | Whatever tests must not touch (network, paid APIs, real databases) stays untouched |
+
+An empty command disables its gate for that project. Disabling a gate is a decision that belongs in `CONTEXT.md § Key Project Decisions`, not a silent omission.
+
+### Work Session Rituals
+
+**Session start**
+
+1. Read `CONTEXT.md` and the module's `CONTEXT_*.md`; read `plans/PROJECT_PLAN.md` § 0 — it names the next failing test to write.
+2. `git status --short` — commit anything uncommitted, described as what it actually is, so nothing is orphaned.
+3. `git switch main`, pull, branch the module off it.
+4. Run `tdd.test_command` — confirm a green baseline. **Never start on red.**
+5. Mark the module in progress in `docs/PROGRESS.md` and commit. Opening bookend.
+
+**During** — the TDD cycle above, one cycle per commit.
+
+**Session end**
+
+1. Park at green — finish or back out the in-flight cycle.
+2. `tdd.test_command` passes; run the mutation gate if the code it covers changed.
+3. Update `docs/PROGRESS.md`, the module's `CONTEXT_*.md`, and `plans/PROJECT_PLAN.md` (check off tests, append a session-log entry).
+4. Commit the doc updates. Closing bookend.
+5. Merge to `main` only from a green branch; if the project has CI, confirm the pipeline is green before stopping.
+
+### Commits
+
+Commits and pushes require explicit user approval. `hooks/claude_commit_gate.py` (PreToolUse Bash) intercepts them and returns an `ask` decision — **show the staged diff and the proposed commit message, then wait.** Never work around the gate by chaining, aliasing, or renaming commands.
+
+Commit messages are imperative and descriptive: one cycle's worth of change each.
 
 ### Session Scope Assessment
 
@@ -104,14 +172,20 @@ Before marking any task complete, all of the following must be true.
 
 **Blocking** (caught by git pre-commit — commit will fail):
 
-- [ ] All tests pass (`pytest tests/` or per `compliance_config.yaml` test_commands)
+- [ ] All tests pass (per `compliance_config.yaml → tdd.test_command` / `pre_commit.test_commands`)
+- [ ] Every new behaviour arrived via a test that was watched failing first
 - [ ] All source files are under 150 lines
 - [ ] No hardcoded values introduced
 - [ ] Every source file has the Area/PRD/NOTE header
 
 **Advisory** (caught by compliance monitor — report injected at session end):
 
+- [ ] Refactor step considered for every cycle this session (cleaned, or explicitly nothing to clean)
+- [ ] Acceptance test still passes unchanged; mutation gate run if its paths changed
+- [ ] `docs/PROGRESS.md` and `plans/PROJECT_PLAN.md` reflect what actually finished
+- [ ] `docs/PROJECT_INTAKE.md` updated if the user answered a previously open question
 - [ ] Every new file registered in CONTEXT.md and its module's CONTEXT_*.md with correct line count
+- [ ] Every new file registered in `docs/SCRIPT_PURPOSES.md` Script Registry; any new deliverable-surfacing element (figure, screen, endpoint, etc.) also registered under Deliverable → Code Provenance
 - [ ] Line counts in docs match `wc -l`
 - [ ] Interface Contracts table matches actual filenames in code
 - [ ] All `.md` files have semantic versions, incremented if touched

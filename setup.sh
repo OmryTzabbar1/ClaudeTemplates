@@ -66,7 +66,7 @@ copy_if_missing "${SCRIPT_DIR}/CONTEXT_MODULE.md" "CONTEXT_MODULE.md"
 copy_if_missing "${SCRIPT_DIR}/compliance_config.yaml" "compliance_config.yaml"
 
 mkdir -p hooks agents
-for hook_file in parse_config.py pre-commit claude_read_gate.py claude_advisory_scan.py claude_subagent_gate.py claude_token_monitor.py; do
+for hook_file in parse_config.py pre-commit claude_read_gate.py claude_advisory_scan.py claude_subagent_gate.py claude_token_monitor.py claude_commit_gate.py tdd_reminder.txt; do
     if [ -f "${SCRIPT_DIR}/hooks/${hook_file}" ]; then
         cp "${SCRIPT_DIR}/hooks/${hook_file}" "hooks/${hook_file}"
         chmod +x "hooks/${hook_file}"
@@ -92,6 +92,25 @@ for dir in ContextModuleDocumentation plans docs/superpowers/specs .claude; do
     mkdir -p "$dir"
     info "Directory: $dir/"
 done
+
+# Seed the deliverable-to-code provenance file (referenced by CLAUDE.md
+# and every CONTEXT_<module>.md). Only created if absent — never overwrite.
+if [ -f "${SCRIPT_DIR}/templates/SCRIPT_PURPOSES.md" ]; then
+    copy_if_missing "${SCRIPT_DIR}/templates/SCRIPT_PURPOSES.md" "docs/SCRIPT_PURPOSES.md"
+fi
+
+# Seed the TDD working docs: the intake questionnaire Claude must fill in with
+# the user before any code is written, the session-facing progress file, and
+# the multi-session plan skeleton.
+if [ -f "${SCRIPT_DIR}/templates/PROJECT_INTAKE.md" ]; then
+    copy_if_missing "${SCRIPT_DIR}/templates/PROJECT_INTAKE.md" "docs/PROJECT_INTAKE.md"
+fi
+if [ -f "${SCRIPT_DIR}/templates/PROGRESS.md" ]; then
+    copy_if_missing "${SCRIPT_DIR}/templates/PROGRESS.md" "docs/PROGRESS.md"
+fi
+if [ -f "${SCRIPT_DIR}/templates/PROJECT_PLAN.md" ]; then
+    copy_if_missing "${SCRIPT_DIR}/templates/PROJECT_PLAN.md" "plans/PROJECT_PLAN.md"
+fi
 
 echo ""
 
@@ -175,6 +194,16 @@ HOOKS_CONFIG='{
             "command": "python3 hooks/claude_subagent_gate.py"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/claude_commit_gate.py",
+            "statusMessage": "Checking for git commit/push"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -247,9 +276,13 @@ echo "Setup complete!"
 echo "==============="
 echo ""
 echo "Next steps:"
-echo "  1. Fill in README.md placeholders (project name, pitch, tech stack, getting-started)"
-echo "  2. Fill in CLAUDE.md placeholders (project name, description)"
-echo "  3. Fill in CONTEXT.md placeholders (architecture, terminology)"
-echo "  4. Add module entries to compliance_config.yaml read_gate.module_map"
-echo "  5. Run your first Claude Code session"
+echo "  1. FIRST SESSION: work through docs/PROJECT_INTAKE.md with the user and"
+echo "     fill compliance_config.yaml -> tdd: from their answers. Claude must ask"
+echo "     these questions before writing any code."
+echo "  2. Fill in README.md placeholders (project name, pitch, tech stack, getting-started)"
+echo "  3. Fill in CLAUDE.md placeholders (project name, description)"
+echo "  4. Fill in CONTEXT.md placeholders (architecture, terminology)"
+echo "  5. In docs/SCRIPT_PURPOSES.md, fill in 'What \"deliverable\" means in this project'"
+echo "  6. Add module entries to compliance_config.yaml read_gate.module_map"
+echo "  7. Run your first Claude Code session"
 echo ""

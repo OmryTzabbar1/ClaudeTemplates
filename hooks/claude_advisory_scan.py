@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 # Area: Hooks
-# PRD: plans/2026-04-05-template-enforcement-overhaul.md
+# PRD: docs/superpowers/plans/2026-04-06-core-game-systems.md
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """Claude Code PostToolUse hook: advisory scanner.
-
-Scans files after Edit/Write for:
-1. Advisory hardcoded value patterns (non-blocking warnings)
-2. Line count approaching the limit (warning at 90%+)
-
-Reads patterns from compliance_config.yaml advisory section.
+Scans files after Edit/Write for hardcoded value patterns (non-blocking)
+and line count approaching the limit (90%+). Reads from compliance_config.yaml.
 """
 import json
 import os
@@ -27,29 +23,28 @@ def load_config():
 
 
 def scan_hardcoded(file_path, warn_patterns):
-    """Scan a file for advisory hardcoded value patterns.
-
-    Returns list of (line_number, line_text, description) tuples.
-    """
+    """Scan file for advisory hardcoded value patterns."""
     matches = []
-    with open(file_path, "r") as f:
-        for i, line in enumerate(f, 1):
-            for pattern_def in warn_patterns:
-                pattern = pattern_def["pattern"]
-                description = pattern_def["description"]
-                if re.search(pattern, line):
-                    matches.append((i, line.rstrip(), description))
+    try:
+        with open(file_path, "r", errors="ignore") as f:
+            for i, line in enumerate(f, 1):
+                for pattern_def in warn_patterns:
+                    pattern = pattern_def["pattern"]
+                    description = pattern_def["description"]
+                    if re.search(pattern, line):
+                        matches.append((i, line.rstrip(), description))
+    except (OSError, IOError):
+        pass  # Skip unreadable files silently
     return matches
 
 
 def check_line_count(file_path, max_lines):
-    """Check if file is approaching line limit.
-
-    Returns (current_count, remaining) or None if not near limit.
-    """
-    with open(file_path, "r") as f:
-        count = sum(1 for _ in f)
-
+    """Check if file is approaching line limit."""
+    try:
+        with open(file_path, "r", errors="ignore") as f:
+            count = sum(1 for _ in f)
+    except (OSError, IOError):
+        return None
     threshold = int(max_lines * 0.9)  # Warn at 90%
     if count >= threshold:
         return count, max_lines - count
@@ -102,10 +97,7 @@ def main():
             output_lines.append(f"⚠ ADVISORY: {file_path}")
             for line_num, line_text, description in matches:
                 output_lines.append(f"  Line {line_num}: {line_text}  → {description}")
-            output_lines.append("")
-            output_lines.append(
-                "Review each warning. Fix the violation or DISMISS before your next tool call."
-            )
+            output_lines.append("Review each warning. Fix or DISMISS before your next tool call.")
 
         # Check line count
         result = check_line_count(file_path, max_lines)
@@ -129,7 +121,14 @@ def main():
         pattern = sys.argv[3]
         reason = sys.argv[4]
 
-        file_path, line_num = file_line.rsplit(":", 1)
+        try:
+            file_path, line_num_str = file_line.rsplit(":", 1)
+            line_num = int(line_num_str)
+        except (ValueError, TypeError):
+            print(f"⛔ Invalid format: expected file:line, got '{file_line}'",
+                  file=sys.stderr)
+            sys.exit(1)
+
         dismissal_log = config.get("advisory", {}).get("dismissal_log", ".claude/advisory_dismissals.json")
         min_length = config.get("advisory", {}).get("min_justification_length", 20)
 
@@ -137,7 +136,7 @@ def main():
             print(f"⛔ Justification too short ({len(reason)} chars, minimum {min_length})")
             sys.exit(1)
 
-        log_dismissal(dismissal_log, file_path, int(line_num), pattern, reason)
+        log_dismissal(dismissal_log, file_path, line_num, pattern, reason)
         print(f"✓ Dismissal logged for {file_path}:{line_num}")
 
     else:
