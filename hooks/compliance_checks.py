@@ -3,13 +3,13 @@
 # NOTE: After making any changes to this file, read CLAUDE.md, follow the guidelines, and update the relevant docs.
 """The six checks of agents/compliance_monitor.md, run deterministically. Each returns
 {"status": PASS|FAIL|SKIP, "details": [...]}; run_all builds the JSON report."""
-import json
 import os
 import re
 import subprocess
 from datetime import datetime, timezone
 
 import compliance_docs as docs_io
+from advisory_dismissals import dismissal_problem, load_dismissals
 
 CHECKS = ["file_registration", "line_count_accuracy", "interface_contracts",
           "version_incremented", "removed_files_cleaned", "advisory_dismissals_reviewed"]
@@ -122,8 +122,12 @@ def advisory_dismissals_reviewed(root, config):
     if not os.path.exists(path):
         return {"status": "SKIP", "details": ["no dismissals file"]}
     least = adv.get("min_justification_length", 20)
-    entries = json.load(open(path))
-    return _result([e for e in entries if len((e.get("reason") or "").strip()) < least])
+    bad = []
+    for e in load_dismissals(path):
+        problem = dismissal_problem(root, e, least)
+        if problem:
+            bad.append({"file": e.get("file"), "line": e.get("line"), "problem": problem})
+    return _result(bad)
 
 
 def run_all(root, config, base):

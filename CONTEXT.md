@@ -1,6 +1,6 @@
 # CONTEXT.md
 
-Version: 2.10.0
+Version: 2.11.0
 
 ---
 
@@ -51,6 +51,7 @@ Version: 2.10.0
 
 <!-- Most recent first. Keep 10-20 entries. Oldest roll off. Include file names and test counts. -->
 
+- **2026-12-29:** Bash gate and content-keyed dismissals (plan: `docs/superpowers/plans/2026-12-29-bash-gate-and-dismissals.md`): `hooks/bash_targets.py` + `claude_read_gate.py check-bash/record-bash` apply the read gate to shell edits and shell reads; `hooks/advisory_dismissals.py` keys dismissals on the line's text, the scan skips dismissed lines, and the compliance check fails stale ones. `setup.sh` and `.claude/settings.json` wire the Bash hooks. Tests 87 → 97.
 - **2026-12-29:** Compliance monitor made real (plan: `docs/superpowers/plans/2026-12-29-compliance-monitor.md`): the six checks of `agents/compliance_monitor.md` now run as code (`hooks/compliance_checks.py`, `hooks/compliance_docs.py`) from `hooks/claude_compliance_monitor.py` on SessionStart and Stop, and on demand (`report`). Nothing had ever run them. `setup.sh` and `.claude/settings.json` wire both events; `compliance_config.yaml` gained the monitor's `session_state_file`, `docs`, `history_headings`, `path_extensions`. Tests 71 → 87.
 - **2026-12-23:** Hook I/O fix (plan: `docs/superpowers/plans/2026-12-23-hook-stdin-io.md`). Read gate, advisory scan, token monitor and subagent gate were silent no-ops (`$FILE_PATH` is never set; exit 1 never blocks; exit-0 output never reaches the model). Added `hooks/hook_io.py`; all Claude Code hooks now read the stdin event, resolve `$CLAUDE_PROJECT_DIR`, and answer in hook JSON. `.claude/settings.json` + `setup.sh` command strings updated; `compliance_config.yaml` gained `subagent_gate:`. Tests 26 → 71. `CONTEXT_hooks.md` v1.8.0→v1.9.0, README v3.2.0→v3.3.0.
 - **2026-09-24:** `hooks/pre-commit` (285→287 lines) — URL and IP literal checks
@@ -153,7 +154,7 @@ project/
 ├── CONTEXT.md                          # this file — living project snapshot
 ├── CONTEXT_MODULE.md                   # template for new context files
 ├── compliance_config.yaml (170 lines)  # machine-readable policy for hooks (incl. commit_gate:, tdd:)
-├── setup.sh              (309 lines)    # project setup with safe hook install
+├── setup.sh              (322 lines)    # project setup with safe hook install
 ├── .gitignore                          # CT's own ignore rules (Python, IDE, OS, Claude session files)
 ├── templates/
 │   ├── PROJECT_README.md               # front-door README template for downstream projects
@@ -173,13 +174,15 @@ project/
 │   ├── pre-commit                  (287 lines)  # git pre-commit hard gate
 │   ├── hook_io.py                  (123 lines)  # shared stdin/JSON I/O for Claude Code hooks
 │   ├── parse_config.py             (72 lines)   # YAML parser fallback for shell hooks
-│   ├── claude_read_gate.py         (126 lines)  # Claude Code PreToolUse read gate
+│   ├── claude_read_gate.py         (142 lines)  # Claude Code read gate (Edit/Write and Bash)
+│   ├── bash_targets.py             (53 lines)   # what a Bash command may write or read
 │   ├── claude_subagent_gate.py     (132 lines)  # Claude Code PreToolUse subagent compliance gate
-│   ├── claude_advisory_scan.py     (136 lines)  # Claude Code PostToolUse advisory scanner
+│   ├── claude_advisory_scan.py     (117 lines)  # Claude Code PostToolUse advisory scanner
+│   ├── advisory_dismissals.py      (54 lines)   # dismissal log keyed on line text
 │   ├── claude_token_monitor.py     (112 lines)  # Claude Code PostToolUse token-size monitor for critical .md files
 │   ├── claude_commit_gate.py       (112 lines)  # Claude Code PreToolUse Bash gate: commit/push needs approval
 │   ├── claude_compliance_monitor.py (104 lines) # SessionStart/Stop/report: runs the six compliance checks
-│   ├── compliance_checks.py        (135 lines)  # the checks of agents/compliance_monitor.md, as code
+│   ├── compliance_checks.py        (139 lines)  # the checks of agents/compliance_monitor.md, as code
 │   ├── compliance_docs.py          (81 lines)   # files, audited docs, history sections stripped
 │   └── tdd_reminder.txt             (74 lines)  # TDD text injected into subagent prompts
 ├── plans/
@@ -200,7 +203,8 @@ project/
     ├── test_parse_config.py  (88 lines)   — 10 tests for hooks/parse_config.py
     ├── test_claude_commit_gate.py (86 lines) — 16 tests for hooks/claude_commit_gate.py
     ├── test_hook_io.py + test_claude_{read_gate,advisory_scan,token_monitor,subagent_gate}.py — 45 tests for the hook I/O contract
-    ├── test_compliance_checks.py + test_claude_compliance_monitor.py — 16 tests for the compliance monitor
+    ├── test_compliance_checks.py + test_claude_compliance_monitor.py — 18 tests for the compliance monitor
+    ├── test_bash_targets.py + test_advisory_dismissals.py — 6 tests for the Bash gate and dismissals
     ├── test_[module1].py     (XX lines)   — X tests for [module 1]
     └── test_[module2].py     (XX lines)   — X tests for [module 2]
 ```

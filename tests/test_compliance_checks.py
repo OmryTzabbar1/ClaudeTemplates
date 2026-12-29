@@ -96,8 +96,11 @@ def test_dismissals_need_a_long_enough_reason(project):
     write(project, ".claude/advisory_dismissals.json", json.dumps([
         {"file": "a.py", "line": 1, "reason": "protocol constant, not a tunable"},
         {"file": "b.py", "line": 2, "reason": "ok"}]))
+    write(project, "a.py", "x = 1\n")
     out = cc.advisory_dismissals_reviewed(str(project), config(project))
-    assert out["status"] == "FAIL" and [d["file"] for d in out["details"]] == ["b.py"]
+    assert out["status"] == "FAIL"
+    assert [(d["file"], d["problem"][:14]) for d in out["details"]] == [
+        ("a.py", "no line text r"), ("b.py", "reason shorter")]
     assert cc.advisory_dismissals_reviewed(str(project / "nowhere"), config(project))["status"] == "SKIP"
 
 
@@ -131,3 +134,15 @@ def test_padded_counts_are_read(project):
     write(project, "src/ingest/load.py", "a\n")
     write(project, CTX, "├── load.py   (  9 lines)  — loader\n")
     assert cc.line_count_accuracy(str(project), config(project))["details"][0]["documented"] == 9
+
+
+def test_a_dismissal_whose_line_is_gone_is_stale(project):
+    write(project, "src/ingest/load.py", "OK = 200\n")
+    write(project, ".claude/advisory_dismissals.json", json.dumps([
+        {"file": "src/ingest/load.py", "line": 9, "text": "OK = 200", "reason": "protocol constant, not tunable"},
+        {"file": "src/ingest/load.py", "line": 2, "text": "LIMIT = 5", "reason": "moved to config since then"},
+        {"file": "src/ingest/gone.py", "line": 1, "text": "A = 1", "reason": "file was deleted later on"}]))
+    out = cc.advisory_dismissals_reviewed(str(project), config(project))
+    assert out["status"] == "FAIL"
+    assert [(d["file"], d["problem"]) for d in out["details"]] == [
+        ("src/ingest/load.py", "line no longer in the file"), ("src/ingest/gone.py", "line no longer in the file")]

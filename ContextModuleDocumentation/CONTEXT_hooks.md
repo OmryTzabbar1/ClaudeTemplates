@@ -1,6 +1,6 @@
 # ContextModuleDocumentation/CONTEXT_hooks.md
 
-Version: 1.10.0
+Version: 1.11.0
 
 ---
 
@@ -18,6 +18,7 @@ The `hooks` module (`hooks/`) provides enforcement scripts for git pre-commit ga
 
 ## Recent Changes
 
+- **2026-12-29:** Bash gate and content-keyed dismissals (plan: `docs/superpowers/plans/2026-12-29-bash-gate-and-dismissals.md`). Shell edits bypassed the read gate; dismissals were pinned to line numbers that drift, and the scan never consulted them. New `bash_targets.py` (53): which gated paths a Bash command may write, which CONTEXT files it shows. `claude_read_gate.py` 126 → 142: `check-bash` (PreToolUse Bash) and `record-bash` (PostToolUse Bash). New `advisory_dismissals.py` (54): a dismissal stores its line's text; the scan skips dismissed (file, text, warning) wherever the line moves (`claude_advisory_scan.py` 136 → 117); the compliance check fails dismissals whose line is gone or that recorded no text (`compliance_checks.py` → 139). Suite 87 → 97.
 - **2026-12-29:** Compliance monitor made real (plan: `docs/superpowers/plans/2026-12-29-compliance-monitor.md`). `agents/compliance_monitor.md` described six checks but nothing ever ran them, so `.claude/last_compliance_report.json` was never written. Added `compliance_checks.py` (135) and `compliance_docs.py` (81) — the six checks as deterministic code, skipping history sections — and `claude_compliance_monitor.py` (104): SessionStart records the session's base commit and shows Claude the last report's failures; Stop writes the report and tells the user in one line when a check fails (never blocks); `report` prints it on demand. `settings.json` + `setup.sh` wire SessionStart and Stop. Suite 71 → 87.
 - **2026-12-23:** Hook I/O fix (plan: `docs/superpowers/plans/2026-12-23-hook-stdin-io.md`). Four hooks were silent no-ops: `settings.json` passed `$FILE_PATH`, which Claude Code never sets (events arrive as JSON on stdin), exit 1 never blocks, and exit-0 stdout/stderr never reach the model. Added `hook_io.py` (123 lines); rewrote I/O in `claude_read_gate.py` (126, now session-keyed and project-relative), `claude_advisory_scan.py` (136), `claude_token_monitor.py` (112), `claude_subagent_gate.py` (132, now injects via `updatedInput`). Added `tests/conftest.py` + 5 test files; suite 26 → 71. Advisory scan now scoped to `source_dirs` (as pre-commit is) via `hook_io.is_source_file` — it had flagged docs against the source-file line cap the moment it started working.
 - **2026-09-24:** `pre-commit` (285→287 lines) — URL and IP literal checks now
@@ -51,13 +52,15 @@ hooks/
 ├── pre-commit                ( 287 lines)  — git pre-commit hard gate; enforces headers, line limit, no hardcoded values, TDD, Color check
 ├── hook_io.py                ( 123 lines)  — shared Claude Code hook I/O: stdin event, project root, deny/additionalContext/updatedInput JSON
 ├── parse_config.py           (  72 lines)  — YAML dotted-key resolver; outputs shell-friendly values
-├── claude_read_gate.py       ( 126 lines)  — PreToolUse Edit|Write deny until module CONTEXT read this session; PostToolUse Read records
-├── claude_advisory_scan.py   ( 136 lines)  — PostToolUse advisory hardcoded-pattern + line-count scan → additionalContext
+├── claude_read_gate.py       ( 142 lines)  — PreToolUse Edit|Write (check) and Bash (check-bash) deny until module CONTEXT read this session; PostToolUse Read (record) and Bash (record-bash) record
+├── bash_targets.py           (  53 lines)  — conservative heuristic: gated paths a Bash command may write; CONTEXT files it shows
+├── claude_advisory_scan.py   ( 117 lines)  — PostToolUse advisory hardcoded-pattern + line-count scan → additionalContext; skips dismissed lines
+├── advisory_dismissals.py    (  54 lines)  — dismissal log keyed on line text: log, load, dismissed_keys, dismissal_problem (stale check)
 ├── claude_subagent_gate.py   ( 132 lines)  — PreToolUse Agent; appends compliance + TDD reminder to subagent prompt via updatedInput
 ├── claude_token_monitor.py   ( 112 lines)  — PostToolUse; warns when critical .md files approach the subagent read ceiling
 ├── claude_commit_gate.py     ( 112 lines)  — PreToolUse Bash; returns an "ask" decision for git commit/push
 ├── claude_compliance_monitor.py (104 lines)  — SessionStart start / Stop stop / on-demand report: runs the six compliance checks
-├── compliance_checks.py      ( 135 lines)  — the six checks of agents/compliance_monitor.md, as code; run_all → JSON report
+├── compliance_checks.py      ( 139 lines)  — the six checks of agents/compliance_monitor.md, as code; run_all → JSON report
 ├── compliance_docs.py        (  81 lines)  — project files, audited docs, history sections stripped
 └── tdd_reminder.txt          (  74 lines)  — TDD discipline text injected into subagent prompts
 
@@ -66,15 +69,17 @@ tests/
 ├── test_parse_config.py          (  88 lines)  — tests for parse_config.py
 ├── test_claude_commit_gate.py    (  86 lines)  — tests for claude_commit_gate.py
 ├── test_hook_io.py               (  81 lines)  — tests for hook_io.py
-├── test_claude_read_gate.py      (  56 lines)  — tests for claude_read_gate.py
-├── test_claude_advisory_scan.py  (  70 lines)  — tests for claude_advisory_scan.py
+├── test_claude_read_gate.py      (  72 lines)  — tests for claude_read_gate.py
+├── test_bash_targets.py          (  40 lines)  — tests for bash_targets.py
+├── test_claude_advisory_scan.py  (  82 lines)  — tests for claude_advisory_scan.py
+├── test_advisory_dismissals.py   (  29 lines)  — tests for advisory_dismissals.py
 ├── test_claude_token_monitor.py  (  42 lines)  — tests for claude_token_monitor.py
 ├── test_claude_subagent_gate.py  (  52 lines)  — tests for claude_subagent_gate.py
-├── test_compliance_checks.py     ( 133 lines)  — tests for compliance_checks.py
+├── test_compliance_checks.py     ( 148 lines)  — tests for compliance_checks.py
 └── test_claude_compliance_monitor.py ( 63 lines) — tests for claude_compliance_monitor.py
 ```
 
-Total: see `wc -l hooks/* tests/*.py`. Suite: 87 tests.
+Total: see `wc -l hooks/* tests/*.py`. Suite: 97 tests.
 
 ---
 

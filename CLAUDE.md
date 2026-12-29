@@ -2,7 +2,7 @@
 
 **IMPORTANT: Read this entire file before making ANY code changes.**
 
-Version: 2.5.0
+Version: 2.6.0
 
 ---
 
@@ -144,6 +144,8 @@ Do NOT write implementation plans where any task creates a source file without a
 When you see an `⚠ ADVISORY` warning from the post-edit hook, you must either fix the violation or output a DISMISS line before your next tool call:
 
 `DISMISS: <file>:<line> | <matched pattern> | reason: <justification, 20+ chars>`
+
+Then record it, so the scan stops repeating it and the compliance monitor can audit it: `python3 hooks/claude_advisory_scan.py dismiss <file>:<line> "<warning text after →>" "<justification>"`. The dismissal is keyed on the line's text, so it survives later line moves and goes stale (flagged) when the line is removed.
 
 ### Recovery
 

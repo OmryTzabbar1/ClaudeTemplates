@@ -68,3 +68,15 @@ def test_excluded_dir_inside_source_dir_is_not_scanned(project, run_hook):
     cache.mkdir()
     (cache / "x.py").write_text("t(timeout=5)\n")
     assert hook_output(run_hook(HOOK, post(cache / "x.py"), project, "scan")) is None
+
+
+def test_a_dismissal_keeps_the_line_text_and_silences_it_wherever_the_line_moves(project, run_hook):
+    src = project / "src/ingest/a.py"
+    src.write_text("x = call(timeout=30)\n")
+    run_hook(HOOK, {}, project, "dismiss", "src/ingest/a.py:1", "Possible hardcoded timeout",
+             "API documents a 30s server-side cap")
+    log = json.loads((project / ".claude/advisory_dismissals.json").read_text())
+    assert log[0]["text"] == "x = call(timeout=30)"
+    src.write_text("import os\n\nx = call(timeout=30)\ny = call(timeout=5)\n")
+    message = hook_output(run_hook(HOOK, post(src), project, "scan"))["additionalContext"]
+    assert "Line 4" in message and "Line 3" not in message

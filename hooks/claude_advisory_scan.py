@@ -10,11 +10,10 @@ The edited path comes from the hook event on stdin (tool_input.file_path).
 Findings reach Claude as PostToolUse additionalContext JSON — plain stdout
 on exit 0 is never shown to the model.
 """
-import json
 import os
 import re
 import sys
-import time
+from advisory_dismissals import dismissed_keys, load_dismissals, log_dismissal
 from hook_io import (emit_context, enter_project_root, is_source_file, load_config,
                      path_from, read_event, relative_to_root)
 
@@ -50,34 +49,16 @@ def check_line_count(file_path, max_lines):
     return None
 
 
-def log_dismissal(dismissal_log, file_path, line_num, pattern, reason):
-    """Append a dismissal to the advisory dismissals log."""
-    os.makedirs(os.path.dirname(dismissal_log), exist_ok=True)
-
-    dismissals = []
-    if os.path.exists(dismissal_log):
-        with open(dismissal_log, "r") as f:
-            dismissals = json.load(f)
-
-    dismissals.append({
-        "file": file_path,
-        "line": line_num,
-        "pattern": pattern,
-        "reason": reason,
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    })
-
-    with open(dismissal_log, "w") as f:
-        json.dump(dismissals, f, indent=2)
-
-
 def run_scan(file_path, config):
     """Collect advisory findings for one file; returns the message or ''."""
     advisory = config.get("advisory") or {}
     warn_patterns = (advisory.get("hardcoded_values") or {}).get("warn", [])
     max_lines = (config.get("pre_commit") or {}).get("max_file_lines", 150)
     out = []
-    matches = scan_hardcoded(file_path, warn_patterns)
+    dismissed = dismissed_keys(load_dismissals(
+        advisory.get("dismissal_log", ".claude/advisory_dismissals.json")), file_path)
+    matches = [m for m in scan_hardcoded(file_path, warn_patterns)
+               if (m[1].strip(), m[2]) not in dismissed]
     if matches:
         out.append(f"⚠ ADVISORY: {file_path}")
         out += [f"  Line {n}: {text}  → {desc}" for n, text, desc in matches]
