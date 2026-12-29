@@ -54,3 +54,19 @@ def test_sibling_dir_with_shared_prefix_is_not_gated(project, run_hook):
 def test_explicit_path_argument_still_supported(project, run_hook):
     r = run_hook(HOOK, {}, project, "check", "src/ingest/a.py")
     assert hook_output(r)["permissionDecision"] == "deny"
+
+
+def bash(command, session="s1", event="PreToolUse"):
+    return {"session_id": session, "hook_event_name": event, "tool_name": "Bash",
+            "tool_input": {"command": command}}
+
+
+def test_bash_write_into_a_module_is_denied_until_its_context_is_read(project, run_hook):
+    write = bash("sed -i '' 's/a/b/' src/ingest/a.py")
+    assert hook_output(run_hook(HOOK, write, project, "check-bash"))["permissionDecision"] == "deny"
+    run_hook(HOOK, bash(f"sed -n 1,40p {CTX}", event="PostToolUse"), project, "record-bash")
+    assert hook_output(run_hook(HOOK, write, project, "check-bash")) is None
+
+
+def test_bash_that_only_reads_a_module_is_allowed(project, run_hook):
+    assert hook_output(run_hook(HOOK, bash("cat src/ingest/a.py"), project, "check-bash")) is None

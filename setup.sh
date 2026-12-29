@@ -66,7 +66,7 @@ copy_if_missing "${SCRIPT_DIR}/CONTEXT_MODULE.md" "CONTEXT_MODULE.md"
 copy_if_missing "${SCRIPT_DIR}/compliance_config.yaml" "compliance_config.yaml"
 
 mkdir -p hooks agents
-for hook_file in hook_io.py parse_config.py pre-commit claude_read_gate.py claude_advisory_scan.py claude_subagent_gate.py claude_token_monitor.py claude_commit_gate.py claude_compliance_monitor.py compliance_checks.py compliance_docs.py tdd_reminder.txt; do
+for hook_file in hook_io.py parse_config.py pre-commit claude_read_gate.py bash_targets.py claude_advisory_scan.py claude_subagent_gate.py claude_token_monitor.py claude_commit_gate.py claude_compliance_monitor.py compliance_checks.py compliance_docs.py tdd_reminder.txt; do
     if [ -f "${SCRIPT_DIR}/hooks/${hook_file}" ]; then
         cp "${SCRIPT_DIR}/hooks/${hook_file}" "hooks/${hook_file}"
         chmod +x "hooks/${hook_file}"
@@ -202,11 +202,24 @@ HOOKS_CONFIG='{
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_commit_gate.py",
             "statusMessage": "Checking for git commit/push"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_read_gate.py check-bash"
           }
         ]
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_read_gate.py record-bash"
+          }
+        ]
+      },
       {
         "matcher": "Read",
         "hooks": [

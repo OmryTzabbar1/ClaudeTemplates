@@ -26,6 +26,10 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_commit_gate.py",
             "statusMessage": "Checking for git commit/push"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_read_gate.py check-bash"
           }
         ]
       }
@@ -50,6 +54,15 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_token_monitor.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/hooks/claude_read_gate.py record-bash"
           }
         ]
       }

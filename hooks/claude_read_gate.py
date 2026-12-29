@@ -7,6 +7,8 @@
   PostToolUse Read  -> `record`: remember which files were read this session.
   PreToolUse Edit|Write -> `check`: deny edits to a mapped module's files
   until that module's CONTEXT file has been read in the same session.
+  PreToolUse Bash -> `check-bash`, PostToolUse Bash -> `record-bash`: the same
+  rule for shell edits and shell reads (see bash_targets.py).
 
 The file path comes from the hook event on stdin (tool_input.file_path); an
 explicit path argument is still accepted for manual use. Paths are stored
@@ -21,6 +23,7 @@ import os
 import sys
 import time
 
+from bash_targets import read_paths, written_paths
 from hook_io import (emit_deny, enter_project_root, load_config, path_from,
                      read_event, relative_to_root)
 
@@ -98,27 +101,40 @@ def check_gate(state_path, target_file, module_map, session_id):
     )
 
 
+def bash_paths(action, command, module_map, root):
+    """Gated paths a command may write (check-bash), or CONTEXT files it shows (record-bash)."""
+    modules = [m or {} for m in (module_map or {}).values()]
+    if action == "check-bash":
+        return written_paths(command, [m["source_dir"] for m in modules if m.get("source_dir")], root)
+    return read_paths(command, [m["context_file"] for m in modules if m.get("context_file")], root)
+
+
 def main():
-    """Usage: claude_read_gate.py <check|record> [file_path]  (event on stdin)"""
-    if len(sys.argv) < 2 or sys.argv[1] not in ("check", "record"):
-        print("Usage: claude_read_gate.py <check|record> [file_path]", file=sys.stderr)
+    """Usage: claude_read_gate.py <check|record|check-bash|record-bash> [file_path]  (event on stdin)"""
+    actions = ("check", "record", "check-bash", "record-bash")
+    if len(sys.argv) < 2 or sys.argv[1] not in actions:
+        print(f"Usage: claude_read_gate.py <{'|'.join(actions)}> [file_path]", file=sys.stderr)
         return 1
     action = sys.argv[1]
     event = read_event()
     root = enter_project_root(event)
-    file_path = relative_to_root(path_from(sys.argv, event), root)
-    if not file_path:
-        return 0
     gate_config = load_config().get("read_gate") or {}
+    module_map = gate_config.get("module_map")
+    if action.endswith("-bash"):
+        command = (event.get("tool_input") or {}).get("command") or ""
+        paths = bash_paths(action, command, module_map, root)
+    else:
+        paths = [p for p in [relative_to_root(path_from(sys.argv, event), root)] if p]
     state_path = gate_config.get("session_state_file", DEFAULT_SESSION_STATE)
     session_id = event.get("session_id", "")
-
-    if action == "record":
-        record_read(state_path, file_path, session_id)
-    else:
-        reason = check_gate(state_path, file_path, gate_config.get("module_map"), session_id)
+    for path in paths:
+        if action.startswith("record"):
+            record_read(state_path, path, session_id)
+            continue
+        reason = check_gate(state_path, path, module_map, session_id)
         if reason:
             emit_deny(reason)
+            break
     return 0
 
 
