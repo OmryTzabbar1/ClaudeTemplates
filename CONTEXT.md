@@ -152,7 +152,7 @@ project/
 ├── CLAUDE.md                           # project rules (tiered)
 ├── CONTEXT.md                          # this file — living project snapshot
 ├── CONTEXT_MODULE.md                   # template for new context files
-├── compliance_config.yaml (168 lines)  # machine-readable policy for hooks (incl. commit_gate:, tdd:)
+├── compliance_config.yaml (170 lines)  # machine-readable policy for hooks (incl. commit_gate:, tdd:)
 ├── setup.sh              (309 lines)    # project setup with safe hook install
 ├── .gitignore                          # CT's own ignore rules (Python, IDE, OS, Claude session files)
 ├── templates/
@@ -179,7 +179,7 @@ project/
 │   ├── claude_token_monitor.py     (112 lines)  # Claude Code PostToolUse token-size monitor for critical .md files
 │   ├── claude_commit_gate.py       (112 lines)  # Claude Code PreToolUse Bash gate: commit/push needs approval
 │   ├── claude_compliance_monitor.py (104 lines) # SessionStart/Stop/report: runs the six compliance checks
-│   ├── compliance_checks.py        (133 lines)  # the checks of agents/compliance_monitor.md, as code
+│   ├── compliance_checks.py        (135 lines)  # the checks of agents/compliance_monitor.md, as code
 │   ├── compliance_docs.py          (81 lines)   # files, audited docs, history sections stripped
 │   └── tdd_reminder.txt             (74 lines)  # TDD text injected into subagent prompts
 ├── plans/

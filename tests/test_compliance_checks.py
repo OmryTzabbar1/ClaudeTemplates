@@ -71,12 +71,14 @@ def test_a_modified_md_must_bump_its_version(project):
     git(project, "init", "-q")
     write(project, "docs/A.md", "Version: 1.0.0\n")
     write(project, "docs/B.md", "Version: 1.0.0\n")
+    write(project, "docs/PROGRESS.md", "running state\n")
     git(project, "add", "-A")
     git(project, "commit", "-qm", "base")
     base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=project, capture_output=True, text=True).stdout.strip()
     write(project, "docs/A.md", "Version: 1.0.0\nchanged\n")
     write(project, "docs/B.md", "Version: 1.1.0\nchanged\n")
     write(project, "docs/C.md", "new, no version\n")
+    write(project, "docs/PROGRESS.md", "running state, no version by design\n")
     out = cc.version_incremented(str(project), config(project), base)
     assert out["status"] == "FAIL"
     assert out["details"] == [{"file": "docs/A.md", "old": "1.0.0", "current": "1.0.0"}]

@@ -112,6 +112,8 @@ compliance_monitor:
   path_extensions: [py, md, yaml, yml, sh, json, toml, js, ts]
   # A line containing one of these words may name a file not written yet.
   planned_markers: ["planned"]
+  # Running-state docs that deliberately carry no Version line (version_incremented skips them).
+  version_exempt: ["docs/PROGRESS.md"]
   checks:
     - id: "file_registration"
       description: "Every source file exists in CONTEXT.md and its module CONTEXT_*.md"

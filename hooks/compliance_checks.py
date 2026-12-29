@@ -90,7 +90,9 @@ def version_incremented(root, config, base):
         return {"status": "SKIP", "details": ["no session base commit to compare against"]}
     changed = _git(root, "diff", "--name-only", base).stdout.split()
     bad = []
-    for rel in sorted(f for f in changed if f.endswith(".md") and os.path.exists(os.path.join(root, f))):
+    exempt = set(docs_io.setting(config, "version_exempt"))
+    for rel in sorted(f for f in changed if f.endswith(".md") and f not in exempt
+                      and os.path.exists(os.path.join(root, f))):
         old = _git(root, "show", f"{base}:{rel}")
         if old.returncode != 0:
             continue   # created this session

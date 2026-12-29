@@ -12,7 +12,7 @@ import subprocess
 DEFAULTS = {"docs": ["CONTEXT.md", "ContextModuleDocumentation/CONTEXT_*.md"],
             "history_headings": ["Recent Changes", "Session log", "Changelog"],
             "path_extensions": ["py", "md", "yaml", "yml", "sh", "json", "toml", "js", "ts"],
-            "planned_markers": ["planned"]}
+            "planned_markers": ["planned"], "version_exempt": ["docs/PROGRESS.md"]}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
 PLACEHOLDER = re.compile(r"[<>*{}\s]|NN|YYYY")
 HEADING = re.compile(r"^(#+)\s+(.*)")
