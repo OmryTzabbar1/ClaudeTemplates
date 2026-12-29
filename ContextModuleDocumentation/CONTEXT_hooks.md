@@ -1,6 +1,6 @@
 # ContextModuleDocumentation/CONTEXT_hooks.md
 
-Version: 1.9.0
+Version: 1.10.0
 
 ---
 
@@ -18,6 +18,7 @@ The `hooks` module (`hooks/`) provides enforcement scripts for git pre-commit ga
 
 ## Recent Changes
 
+- **2026-12-29:** Compliance monitor made real (plan: `docs/superpowers/plans/2026-12-29-compliance-monitor.md`). `agents/compliance_monitor.md` described six checks but nothing ever ran them, so `.claude/last_compliance_report.json` was never written. Added `compliance_checks.py` (132) and `compliance_docs.py` (73) — the six checks as deterministic code, skipping history sections — and `claude_compliance_monitor.py` (104): SessionStart records the session's base commit and shows Claude the last report's failures; Stop writes the report and tells the user in one line when a check fails (never blocks); `report` prints it on demand. `settings.json` + `setup.sh` wire SessionStart and Stop. Suite 71 → 84.
 - **2026-12-23:** Hook I/O fix (plan: `docs/superpowers/plans/2026-12-23-hook-stdin-io.md`). Four hooks were silent no-ops: `settings.json` passed `$FILE_PATH`, which Claude Code never sets (events arrive as JSON on stdin), exit 1 never blocks, and exit-0 stdout/stderr never reach the model. Added `hook_io.py` (123 lines); rewrote I/O in `claude_read_gate.py` (126, now session-keyed and project-relative), `claude_advisory_scan.py` (136), `claude_token_monitor.py` (112), `claude_subagent_gate.py` (132, now injects via `updatedInput`). Added `tests/conftest.py` + 5 test files; suite 26 → 71. Advisory scan now scoped to `source_dirs` (as pre-commit is) via `hook_io.is_source_file` — it had flagged docs against the source-file line cap the moment it started working.
 - **2026-09-24:** `pre-commit` (285→287 lines) — URL and IP literal checks now
   skip `*config*.yaml` / `*config*.yml`. Found downstream: the hook blocked SEC
@@ -55,6 +56,9 @@ hooks/
 ├── claude_subagent_gate.py   ( 132 lines)  — PreToolUse Agent; appends compliance + TDD reminder to subagent prompt via updatedInput
 ├── claude_token_monitor.py   ( 112 lines)  — PostToolUse; warns when critical .md files approach the subagent read ceiling
 ├── claude_commit_gate.py     ( 112 lines)  — PreToolUse Bash; returns an "ask" decision for git commit/push
+├── claude_compliance_monitor.py (104 lines)  — SessionStart start / Stop stop / on-demand report: runs the six compliance checks
+├── compliance_checks.py      ( 132 lines)  — the six checks of agents/compliance_monitor.md, as code; run_all → JSON report
+├── compliance_docs.py        (  73 lines)  — project files, audited docs, history sections stripped
 └── tdd_reminder.txt          (  74 lines)  — TDD discipline text injected into subagent prompts
 
 tests/
@@ -65,10 +69,12 @@ tests/
 ├── test_claude_read_gate.py      (  56 lines)  — tests for claude_read_gate.py
 ├── test_claude_advisory_scan.py  (  70 lines)  — tests for claude_advisory_scan.py
 ├── test_claude_token_monitor.py  (  42 lines)  — tests for claude_token_monitor.py
-└── test_claude_subagent_gate.py  (  52 lines)  — tests for claude_subagent_gate.py
+├── test_claude_subagent_gate.py  (  52 lines)  — tests for claude_subagent_gate.py
+├── test_compliance_checks.py     ( 113 lines)  — tests for compliance_checks.py
+└── test_claude_compliance_monitor.py ( 63 lines) — tests for claude_compliance_monitor.py
 ```
 
-Total: 1,682 lines across 17 files. Suite: 71 tests.
+Total: see `wc -l hooks/* tests/*.py`. Suite: 84 tests.
 
 ---
 

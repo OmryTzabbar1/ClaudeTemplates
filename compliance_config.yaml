@@ -97,10 +97,19 @@ read_gate:
   confirmation_pattern: "^CONTEXT READ: .+ \\| state: .+ \\| last change: .+ \\| open tasks: \\d+"
   session_state_file: ".claude/session_reads.json"
 
-# --- Claude Code Stop: compliance monitor ---
+# --- Claude Code SessionStart + Stop: compliance monitor ---
+# Run by hooks/claude_compliance_monitor.py (start | stop | report); the checks are in
+# hooks/compliance_checks.py and follow agents/compliance_monitor.md.
 compliance_monitor:
   agent_definition: "agents/compliance_monitor.md"
   report_path: ".claude/last_compliance_report.json"
+  session_state_file: ".claude/compliance_session.json"   # the session's base commit
+  # Docs audited (globs). Add e.g. docs/SCRIPT_PURPOSES.md if the project keeps one.
+  docs: ["CONTEXT.md", "ContextModuleDocumentation/CONTEXT_*.md"]
+  # Sections that record history are not checked against today's files.
+  history_headings: ["Recent Changes", "Session log", "Changelog"]
+  # A backticked path with one of these extensions must exist (removed_files_cleaned).
+  path_extensions: [py, md, yaml, yml, sh, json, toml, js, ts]
   checks:
     - id: "file_registration"
       description: "Every source file exists in CONTEXT.md and its module CONTEXT_*.md"

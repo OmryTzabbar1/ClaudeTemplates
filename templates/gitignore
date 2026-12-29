@@ -13,6 +13,7 @@ dist/
 .claude/session_reads.json.lock
 .claude/advisory_dismissals.json
 .claude/last_compliance_report.json
+.claude/compliance_session.json
 .claude/worktrees/
 
 # IDE

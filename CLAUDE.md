@@ -2,7 +2,7 @@
 
 **IMPORTANT: Read this entire file before making ANY code changes.**
 
-Version: 2.4.0
+Version: 2.5.0
 
 ---
 
@@ -114,8 +114,9 @@ An empty command disables its gate for that project. Disabling a gate is a decis
 1. Park at green — finish or back out the in-flight cycle.
 2. `tdd.test_command` passes; run the mutation gate if the code it covers changed.
 3. Update `docs/PROGRESS.md`, the module's `CONTEXT_*.md`, and `plans/PROJECT_PLAN.md` (check off tests, append a session-log entry).
-4. Commit the doc updates. Closing bookend.
-5. Merge to `main` only from a green branch; if the project has CI, confirm the pipeline is green before stopping.
+4. Run `python3 hooks/claude_compliance_monitor.py report` and resolve every FAIL (the Stop hook also flags them to the user after every turn).
+5. Commit the doc updates. Closing bookend.
+6. Merge to `main` only from a green branch; if the project has CI, confirm the pipeline is green before stopping.
 
 ### Commits
 
@@ -146,7 +147,7 @@ When you see an `⚠ ADVISORY` warning from the post-edit hook, you must either 
 
 ### Recovery
 
-Git is the recovery path for incorrect CONTEXT updates. Use `git log`/`diff`/`blame` to identify drift. The compliance monitor writes its last report to `.claude/last_compliance_report.json` — check it at session start if the prior session ended with unresolved FAILs.
+Git is the recovery path for incorrect CONTEXT updates. Use `git log`/`diff`/`blame` to identify drift. The compliance monitor (`hooks/claude_compliance_monitor.py`) writes its last report to `.claude/last_compliance_report.json` after every turn; at session start its failures are shown to you automatically — resolve them before new work.
 
 ---
 
@@ -178,7 +179,7 @@ Before marking any task complete, all of the following must be true.
 - [ ] No hardcoded values introduced
 - [ ] Every source file has the Area/PRD/NOTE header
 
-**Advisory** (caught by compliance monitor — report injected at session end):
+**Advisory** (caught by the compliance monitor — flagged after every turn, shown at session start):
 
 - [ ] Refactor step considered for every cycle this session (cleaned, or explicitly nothing to clean)
 - [ ] Acceptance test still passes unchanged; mutation gate run if its paths changed

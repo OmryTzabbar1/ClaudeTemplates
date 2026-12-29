@@ -48,7 +48,7 @@ def line_count_accuracy(root, config):
     for doc, text in docs_io.audited_docs(root, config).items():
         text = docs_io.without_history(text, config)
         for rel in sorted(files):
-            forms = [rel] + ([os.path.basename(rel)] if len(names[os.path.basename(rel)]) == 1 else [])
+            forms = {rel} | ({os.path.basename(rel)} if len(names[os.path.basename(rel)]) == 1 else set())
             for form in forms:
                 for m in re.finditer(r"(?<![\w/.-])" + re.escape(form) + r"`?\s*\((\d+)(?: lines)?\)", text):
                     actual = docs_io.line_count(root, rel)

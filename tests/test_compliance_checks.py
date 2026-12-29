@@ -105,3 +105,9 @@ def test_run_all_writes_every_check_and_a_summary(project):
     assert set(report["checks"]) == set(cc.CHECKS)
     assert report["checks"]["version_incremented"]["status"] == "SKIP"
     assert sum(report["summary"].values()) == len(cc.CHECKS)
+
+
+def test_a_root_file_is_reported_once(project):
+    write(project, "setup.sh", "a\nb\n")
+    write(project, "CONTEXT.md", "setup.sh (5 lines)\n")
+    assert len(cc.line_count_accuracy(str(project), config(project))["details"]) == 1

@@ -1,6 +1,6 @@
 # ClaudeTemplates
 
-Version: 3.3.0
+Version: 3.4.0
 
 A **meta-template** for structuring software projects so that [Claude Code](https://docs.claude.com/en/docs/claude-code) (and its subagents) can work effectively across multiple sessions. It is not a runnable application — it is a reusable scaffold of project rules, documentation conventions, a machine-readable policy file, and three layers of automated enforcement (git pre-commit, Claude Code hooks, and a session-end compliance auditor agent).
 
@@ -37,7 +37,7 @@ Long-running LLM-assisted codebases rot in predictable ways:
 - Someone pastes an API key "just for testing" and it gets committed.
 - A module gets renamed in code but the Interface Contracts table still names the old file.
 
-This template encodes **rules that catch each of those failures at the moment they happen**, not at code review a week later. The rules live in three layers: a git pre-commit hook that hard-blocks commits, a set of Claude Code hooks that warn and block mid-session, and a read-only compliance monitor agent that audits the session at the end. Every policy is centralised in one YAML file (`compliance_config.yaml`) so projects can tune thresholds without editing hook code.
+This template encodes **rules that catch each of those failures at the moment they happen**, not at code review a week later. The rules live in three layers: a git pre-commit hook that hard-blocks commits, a set of Claude Code hooks that warn and block mid-session, and a read-only compliance monitor that audits docs against code at every turn end and session start. Every policy is centralised in one YAML file (`compliance_config.yaml`) so projects can tune thresholds without editing hook code.
 
 ---
 
@@ -59,7 +59,7 @@ From `CLAUDE.md` Tier 1. All four are enforced by the git pre-commit hook — co
 | **Git pre-commit** (`hooks/pre-commit`) | Line count > 150, missing Area/PRD/NOTE header, hardcoded URLs/secrets/IPs/home paths, missing test file, failing test suite | On every `git commit` | Yes — hard gate, commit aborts |
 | **Claude Code PreToolUse** (`hooks/claude_read_gate.py`, `hooks/claude_subagent_gate.py`, `hooks/claude_commit_gate.py`) | Edit/Write on a module file without a confirmed read of its CONTEXT file; subagent dispatch without compliance-marker acknowledgement; `git commit` / `git push` without user approval | Before every Edit/Write, every Agent call, and every Bash call | Read gate: yes. Commit gate: asks the user. Subagent gate: no — advisory injection only |
 | **Claude Code PostToolUse** (`hooks/claude_advisory_scan.py`, `hooks/claude_token_monitor.py`) | Advisory hardcoded patterns (magic numbers, hardcoded model names, ports, timeouts, retry counts), line count ≥ 90% of limit, `.md` files approaching the 10K-token subagent read ceiling | After every Edit/Write; after Read (for bookkeeping) | No — warnings only; agent must respond with `DISMISS:` lines or fixes |
-| **Compliance monitor** (`agents/compliance_monitor.md`) | Unregistered files in CONTEXT maps, line-count mismatches vs `wc -l`, stale file references, missing version bumps on modified `.md` files, under-justified advisory dismissals, broken Interface Contracts rows | Session end, on demand | No — produces a JSON report at `.claude/last_compliance_report.json` |
+| **Compliance monitor** (`hooks/claude_compliance_monitor.py`; spec `agents/compliance_monitor.md`) | Unregistered files in CONTEXT maps, line-count mismatches vs `wc -l`, stale file references, missing version bumps on modified `.md` files, under-justified advisory dismissals, broken Interface Contracts rows | Stop (every turn end), SessionStart, on demand (`python3 hooks/claude_compliance_monitor.py report`) | No — writes `.claude/last_compliance_report.json`, tells the user in one line on a FAIL, and shows Claude the last failures at session start |
 
 ---
 
@@ -408,7 +408,7 @@ Step by step:
 1. **Prerequisites** — verifies `python3` is on PATH and the current directory is a git repo. Warns (does not fail) if `yq` is missing.
 2. **Copy template files** — `copy_if_missing` for `CLAUDE.md`, `CONTEXT.md`, `CONTEXT_MODULE.md`, `compliance_config.yaml`. Existing files are preserved.
 3. **Copy hooks** — every file in `hooks/` (including `tdd_reminder.txt`) is copied and the scripts are `chmod +x`'d.
-4. **Copy the compliance monitor agent** — `agents/compliance_monitor.md`.
+4. **Copy the compliance monitor spec** — `agents/compliance_monitor.md` (the checks themselves run from `hooks/claude_compliance_monitor.py`, copied in step 3).
 5. **Seed `README.md`** — if the project has none, copies `templates/PROJECT_README.md` (this is the downstream front-door README, not this meta-template's README).
 6. **Create directories** — `ContextModuleDocumentation/`, `plans/`, `docs/superpowers/specs/`, `.claude/`.
 7. **Seed the working docs** — `docs/PROJECT_INTAKE.md` (the blocking intake questionnaire), `docs/PROGRESS.md`, and `plans/PROJECT_PLAN.md`, each only if absent.
@@ -453,7 +453,7 @@ These are machine-local, git-ignored, and recreated on demand:
 | `.claude/session_reads.json` | `claude_read_gate.py record` | `{"timestamp": …, "reads": {path: ts}}` — source of truth for "was CONTEXT read" |
 | `.claude/session_reads.json.lock` | `claude_read_gate.py` | `fcntl` lock file; empty |
 | `.claude/advisory_dismissals.json` | `claude_advisory_scan.py dismiss` | Append-only log of `{file, line, pattern, reason, timestamp}` entries |
-| `.claude/last_compliance_report.json` | `compliance_monitor` agent | Most recent audit output — check at session start if prior session ended with FAILs |
+| `.claude/last_compliance_report.json` | `hooks/claude_compliance_monitor.py` (Stop, `report`) | Most recent audit output — check at session start if prior session ended with FAILs |
 
 ---
 
@@ -472,7 +472,7 @@ The test suite verifies scalar resolution (integers, booleans, strings), list-of
 ## FAQ
 
 **Q: Do I have to use all three enforcement layers?**
-A: No. The pre-commit hook is the most valuable — it's a hard gate. The Claude Code hooks only run inside Claude Code sessions. The compliance monitor is an on-demand agent. You can drop any layer by deleting its files (or its entry in `.claude/settings.json`).
+A: No. The pre-commit hook is the most valuable — it's a hard gate. The Claude Code hooks only run inside Claude Code sessions. The compliance monitor runs from the SessionStart and Stop hooks, and on demand. You can drop any layer by deleting its files (or its entry in `.claude/settings.json`).
 
 **Q: What if a file genuinely cannot be unit-tested?**
 A: The plan document must say `UNTESTABLE: <reason>` explicitly, and this must be reviewed before implementation. The pre-commit TDD check can be bypassed *only* by a formally approved exception, never by `--no-verify`.
