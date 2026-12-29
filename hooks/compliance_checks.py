@@ -50,7 +50,7 @@ def line_count_accuracy(root, config):
         for rel in sorted(files):
             forms = {rel} | ({os.path.basename(rel)} if len(names[os.path.basename(rel)]) == 1 else set())
             for form in forms:
-                for m in re.finditer(r"(?<![\w/.-])" + re.escape(form) + r"`?\s*\((\d+)(?: lines)?\)", text):
+                for m in re.finditer(r"(?<![\w/.-])" + re.escape(form) + r"`?\s*\(\s*(\d+)(?: lines)?\)", text):
                     actual = docs_io.line_count(root, rel)
                     if int(m.group(1)) != actual:
                         bad.append({"file": rel, "documented": int(m.group(1)), "actual": actual,
@@ -106,7 +106,8 @@ def removed_files_cleaned(root, config):
     exts = tuple("." + e for e in docs_io.setting(config, "path_extensions"))
     bad = []
     for doc, text in docs_io.audited_docs(root, config).items():
-        for token in sorted(set(BACKTICK.findall(docs_io.without_history(text, config)))):
+        live = docs_io.unplanned_lines(docs_io.without_history(text, config), config)
+        for token in sorted(set(BACKTICK.findall(live))):
             if "/" in token and token.endswith(exts) and not docs_io.is_placeholder(token) \
                     and not os.path.exists(os.path.join(root, token)):
                 bad.append({"file": token, "context_file": doc})

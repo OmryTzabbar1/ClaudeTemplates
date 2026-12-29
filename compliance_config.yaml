@@ -110,6 +110,8 @@ compliance_monitor:
   history_headings: ["Recent Changes", "Session log", "Changelog"]
   # A backticked path with one of these extensions must exist (removed_files_cleaned).
   path_extensions: [py, md, yaml, yml, sh, json, toml, js, ts]
+  # A line containing one of these words may name a file not written yet.
+  planned_markers: ["planned"]
   checks:
     - id: "file_registration"
       description: "Every source file exists in CONTEXT.md and its module CONTEXT_*.md"

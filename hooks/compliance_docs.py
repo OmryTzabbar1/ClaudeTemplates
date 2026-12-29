@@ -11,7 +11,8 @@ import subprocess
 
 DEFAULTS = {"docs": ["CONTEXT.md", "ContextModuleDocumentation/CONTEXT_*.md"],
             "history_headings": ["Recent Changes", "Session log", "Changelog"],
-            "path_extensions": ["py", "md", "yaml", "yml", "sh", "json", "toml", "js", "ts"]}
+            "path_extensions": ["py", "md", "yaml", "yml", "sh", "json", "toml", "js", "ts"],
+            "planned_markers": ["planned"]}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
 PLACEHOLDER = re.compile(r"[<>*{}\s]|NN|YYYY")
 HEADING = re.compile(r"^(#+)\s+(.*)")
@@ -65,8 +66,15 @@ def without_history(text, config):
 
 
 def line_count(root, rel):
-    with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
-        return sum(1 for _ in f)
+    """What `wc -l` reports: newline characters, so an unterminated last line is not counted."""
+    with open(os.path.join(root, rel), "rb") as f:
+        return f.read().count(b"\n")
+
+
+def unplanned_lines(text, config):
+    """The text minus lines that mark what they name as not yet written."""
+    marks = [m.lower() for m in setting(config, "planned_markers")]
+    return "\n".join(l for l in text.splitlines() if not any(m in l.lower() for m in marks))
 
 
 def is_placeholder(token):

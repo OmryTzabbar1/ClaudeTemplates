@@ -111,3 +111,21 @@ def test_a_root_file_is_reported_once(project):
     write(project, "setup.sh", "a\nb\n")
     write(project, "CONTEXT.md", "setup.sh (5 lines)\n")
     assert len(cc.line_count_accuracy(str(project), config(project))["details"]) == 1
+
+
+def test_line_counts_match_wc_l_when_the_last_line_has_no_newline(project):
+    write(project, "src/ingest/load.py", "a\nb")
+    write(project, "CONTEXT.md", "src/ingest/load.py (1)\n")
+    assert cc.line_count_accuracy(str(project), config(project))["status"] == "PASS"
+
+
+def test_a_line_marked_planned_may_name_a_file_not_yet_written(project):
+    write(project, "CONTEXT.md", "| `src/ingest/later.py` | planned |\n| `src/ingest/gone.py` | built |\n")
+    out = cc.removed_files_cleaned(str(project), config(project))
+    assert [d["file"] for d in out["details"]] == ["src/ingest/gone.py"]
+
+
+def test_padded_counts_are_read(project):
+    write(project, "src/ingest/load.py", "a\n")
+    write(project, CTX, "├── load.py   (  9 lines)  — loader\n")
+    assert cc.line_count_accuracy(str(project), config(project))["details"][0]["documented"] == 9
